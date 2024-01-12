@@ -1,0 +1,11 @@
+---
+title: "try_soupx"
+author: "T Attenborough"
+date: "2024-01-12"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+library(SoupX)
+```
+
