@@ -336,4 +336,25 @@ LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.pad
 ggsave("init_filt_on_soupxed/cercariae_Smp-056970-.pdf", width = 35, height = 25, units = c('cm'))
 ```
 
+```{r}
+library(cluster)
+library(dynamicTreeCut)
+library(pheatmap)
+library(scater)
+library(SCISSORS)
+```
 
+```{r}
+sil_score_df <- ComputeSilhouetteScores(cercariae, avg = FALSE)
+ggplot(sil_score_df, aes(x = Cluster, y = Score, fill = Cluster)) + 
+  geom_violin(draw_quantiles = 0.5, 
+              scale = "width", 
+              size = 1, 
+              show.legend = FALSE) + 
+  labs(x = "Louvain Cluster", 
+       y = "Silhouette Score") + 
+  theme_classic(base_size = 14) +
+  theme(panel.grid.major.y = element_line(color = "grey80"))
+ggsave("init_filt_on_soupxed/cercariaeclust_86PC_1.2res_SCT_silhouette.pdf", width = 30, height = 15, units = c('cm'))
+
+```
