@@ -1,0 +1,236 @@
+---
+title: "cluster_silhouettes"
+author: "T Attenborough"
+date: "2024-01-17"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+library(scDblFinder)
+library(SingleCellExperiment)
+library(Seurat) #Seurat v5
+library(patchwork)
+library(here)
+library(ggplot2)
+library(clustree)
+library(ggrepel)
+library(tidyseurat)
+library(RColorBrewer)
+library(DoubletFinder)
+library(ggpmisc)
+library(ggspectra)
+library(EBImage)
+library(BPCells)
+library(presto)
+library(BiocParallel)
+library(sceasy)
+library(scuttle)
+library(tidyverse)
+library(SoupX)
+```
+
+```{r}
+library(cluster)
+library(dynamicTreeCut)
+library(pheatmap)
+library(scater)
+library(SCISSORS)
+```
+
+This saves today's date for later
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+```{r}
+out_dir <- "/Users/ta13/R_git/cercariae_seurat5/cluster_silhouettes"
+```
+
+
+```{r}
+cercariae <- readRDS(file = "/Users/ta13/R_git/cercariae_seurat5/initial_filtering_cerc/cercariae_firstfilt.rds")
+```
+
+```{r}
+cercariae[["RNA3"]] <- as(object = cercariae[["RNA"]], Class = "Assay")
+cercariae.sce <- as.SingleCellExperiment(cercariae, assay = "RNA3")
+```
+
+```{r}
+# get PCs
+pcs <- reducedDim(cercariae.sce)
+# compute distance
+pc.dist <- dist(pcs)
+# derive tree
+hc.tree <- hclust(pc.dist, method="ward.D2")
+hcd <- as.dendrogram(hc.tree)
+```
+
+```{r}
+plot(hcd, type = "rectangle", ylab = "Height", leaflab = "none")
+```
+
+Clusters are identified in the dendrogram using the shape of branches as well as their height (‘dynamic tree cut’ [@doi:10.1093/bioinformatics/btm563]).
+```{r}
+# identify clusters by cutting branches, requesting a minimum cluster size of 20 cells.
+hc.clusters <- unname(cutreeDynamic(hc.tree,
+                    distM = as.matrix(pc.dist),
+                    minClusterSize = 20,
+                    verbose = 0))
+```
+
+Cell counts for each cluster (rows) and each sample group (columns):
+```{r}
+# per sample group
+table(hc.clusters, cercariae.sce$id)
+table(hc.clusters, cercariae.sce$sex)
+table(hc.clusters, cercariae.sce$batch)
+```
+
+This data (cell number) may also be shown as heatmap.
+```{r}
+tmpTab <- table(hc.clusters, cercariae.sce$id)
+rownames(tmpTab) = paste("hc", rownames(tmpTab), sep = "_")
+
+# columns annotation with cell name:
+mat_col <- colData(cercariae.sce) %>% data.frame() %>% select(id, sex) %>% unique
+rownames(mat_col) <- mat_col$id
+mat_col$id <- NULL
+
+# Prepare colours for clusters:
+colourCount = length(unique(mat_col$sex))
+getPalette = grDevices::colorRampPalette(RColorBrewer::brewer.pal(9, "Set1"))
+
+mat_colors <- list(sex = getPalette(colourCount))
+names(mat_colors$sex) <- unique(mat_col$sex)
+```
+
+```{r}
+# without column clustering
+pheatmap(tmpTab,
+           cluster_cols = FALSE,
+           annotation_col    = mat_col,
+           annotation_colors = mat_colors)
+```
+
+Heatmap, with samples ordered by similarity of cell distribution across clusters:
+```{r}
+# with column clustering
+pheatmap(tmpTab,
+           annotation_col    = mat_col,
+           annotation_colors = mat_colors)
+```
+
+If clusters mostly include cells from one sample or the other, it suggests that the samples differ, and/or the presence of batch effect.
+
+Let us show cluster assignments on the t-SNE, with cells shaped by cell type, colored by cluster and sized total UMI counts (‘sum’).
+```{r}
+# store cluster assignment in SCE object:
+cercariae.sce$cluster <- factor(hc.clusters)
+cercariae.sce <- runTSNE(cercariae.sce)
+# make, store and show TSNE plot:
+g <- plotTSNE(cercariae.sce, colour_by = "cluster", shape_by="id")
+g
+```
+
+```{r}
+# split by sample and show:
+g <- g + facet_wrap(. ~ cercariae.sce$id)
+g
+```
+
+
+
+1.2.1.2 Separatedness
+The congruence of clusters may be assessed by computing the sillhouette for each cell. The larger the value the closer the cell to cells in its cluster than to cells in other clusters. Cells closer to cells in other clusters have a negative value. Good cluster separation is indicated by clusters whose cells have large silhouette values.
+
+We first compute silhouette values.
+```{r}
+sil <- silhouette(hc.clusters, dist = pc.dist)
+```
+
+We then plot silhouettes with one color per cluster and cells with a negative silhouette with the color of their closest cluster. We also add the average silhouette for each cluster and all cells.
+
+```{r}
+# prepare colours:
+clust.col <- scater:::.get_palette("tableau10medium") # hidden scater colours
+sil.cols <- clust.col[ifelse(sil[,3] > 0, sil[,1], sil[,2])]
+sil.cols <- sil.cols[order(-sil[,1], sil[,3])]
+# plot:
+plot(sil,
+     main = paste(length(unique(hc.clusters)), "clusters"),
+     border = sil.cols,
+     col = sil.cols,
+     do.col.sort = FALSE) 
+```
+
+The plot shows cells with negative silhouette indicating that too many clusters may have been defined. The method and parameters used defined clusters with properties that may not fit the data set, eg clusters with the same diameter.
+
+1.2.2 k-means
+1.2.2.1 Description
+In k-means clustering, the goal is to partition N cells into k different clusters. In an iterative manner, cluster centers are defined and each cell is assigned to its nearest cluster.
+
+The aim is to minimise within-cluster variation and maximise between-cluster variation, using the following steps:
+
+randomly select k data points to serve as initial cluster centers,
+for each point, compute the distance between that point and each of the centroids and assign the point to the cluster with the closest centroid,
+calculate the mean of each cluster (the ‘mean’ in ‘k-mean’) to define its centroid, and for each point compute the distance to these means to choose the closest, repeat until the distance between centroids and data points is minimal (ie clusters do not change) or the maximum number of iterations is reached,
+compute the total variation within clusters,
+assign new centroids and repeat steps above
+
+Pros:
+fast
+Cons:
+assumes a pre-determined number of clusters
+sensitive to outliers
+tends to define equally-sized clusters
+
+
+```{r}
+# define clusters with kmeans()
+# because results depend on the initial cluster centers,
+# it is usually best to try several times,
+# by setting 'nstart' to say 20,
+# kmeans() will then retain the run with the lowest within cluster variation.
+kclust <- kmeans(pcs, centers = 10, nstart = 20) 
+
+# compute silhouette
+sil <- silhouette(kclust$cluster, dist(pcs))
+
+# plot silhouette
+clust.col <- scater:::.get_palette("tableau10medium") # hidden scater colours
+sil.cols <- clust.col[ifelse(sil[,3] > 0, sil[,1], sil[,2])]
+sil.cols <- sil.cols[order(-sil[,1], sil[,3])]
+plot(sil, main = paste(length(unique(kclust$cluster)), "clusters"), 
+    border=sil.cols, col=sil.cols, do.col.sort=FALSE) 
+```
+
+```{r}
+cercariae.sce$k10 <- factor(kclust$cluster)
+# make, store and show TSNE plot:
+g <- plotTSNE(cercariae.sce, colour_by = "k10", shape_by="id")
+g
+```
+
+
+```{r}
+ComputeSilhouetteScores(seurat.obj = cercariae, dist.metric = "cosine", avg = TRUE)
+```
+
+```{r}
+ggplot(sil_score_df, aes(x = Cluster, y = Score, fill = Cluster)) + 
+  geom_violin(draw_quantiles = 0.5, 
+              scale = "width", 
+              size = 1, 
+              show.legend = FALSE) + 
+  labs(x = "Louvain Cluster", 
+       y = "Silhouette Score") + 
+  theme_classic(base_size = 14) +
+  theme(panel.grid.major.y = element_line(color = "grey80"))
+```
+
+
+
+
+

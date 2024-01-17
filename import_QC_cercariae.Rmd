@@ -27,6 +27,8 @@ library(BiocParallel)
 library(sceasy)
 library(scuttle)
 library(tidyverse)
+library(SoupX)
+library(scater)
 
 ```
 
@@ -114,6 +116,11 @@ table(cercariae.sce$scDblFinder.class)
 
 cercariae.from.sce <- as.Seurat(cercariae.sce)
 ```
+Let's calculate some more QC information while the data is in sce format
+```{r}
+df <- perCellQCMetrics(cercariae.sce, subsets=list(Mito=is.mito))
+```
+
 
 There's currently a bug preventing the conversion of seurat v5 to sce object and back again - the above is a worakround for now
 
@@ -313,7 +320,7 @@ ggsave("basic_all_cells/cercariae_50PC_1res_basic_all_cells_genes_RNA.pdf")
 Do a basic analysis to start with, using SCTransform
 ```{r}
 # run sctransform
-cercariae <- SCTransform(cercariae, verbose = TRUE)
+cercariae <- SCTransform(cercariae, verbose = TRUE, return.only.var.genes = FALSE)
 ```
 
 Here, we perform PCA on the scaled data. The most variable features selected earlier are used.
@@ -425,3 +432,10 @@ dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
 dp1
 ggsave(paste("basic_all_cells/cercariae_top5genes_95pcres1_anno_",st, ".pdf", sep = ""), width = 85, height = 40, units = c('cm'))
 ```
+
+```{r}
+sce_obj <- as.SingleCellExperiment(cercariae, assay = c("RNA"))
+library(zellkonverter)
+writeH5AD(sce_obj, "sce_obj.h5ad", X_name = 'counts')
+```
+
