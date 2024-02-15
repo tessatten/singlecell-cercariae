@@ -107,18 +107,38 @@ ElbowPlot(cercariae, ndims = 100)  #ranks PCs by percentage of variation. A clea
 ggsave("first_QC_cercs/cercariae_elbowplot100_RNA.pdf")
 ```
 
+Based on the elbow plot: could sut-off around ~27PCs, or ~60. Those are the noticeable points
+
+Based on JackStraw: if using PCs smaller than p= 0.0001, use 87 PCs. If less than p=0.05, then 97 PCs.
+
 ```{r}
 library(PCAtools)
+library(scran)
+library(scuttle)
 ```
 
-Let's try this to estimate optimal number of PCs
 
-Let’s perform Horn’s parallel analysis first:
+More advanced ways to select the number of PCs
+
 ```{r}
-horn <- parallelPCA(cercariae@assays$RNA@layers$counts)
-horn$n
+cercariae.sce <- as.SingleCellExperiment(cercariae)
 ```
 
+```{r}
+cercariae.sce <- scater::runPCA(cercariae.sce)
+output <- getClusteredPCs(reducedDim(cercariae.sce))
+output
+```
+
+Therefore, scater getClusteredPCs recommends x number of PCs
+
+```{r}
+dec.cercariae.sce <- modelGeneVar(cercariae.sce)
+top.cercariae.sce <- getTopHVGs(dec.cercariae.sce, n=2000)
+set.seed(100) # See below.
+cercariae.sce <- fixedPCA(cercariae.sce, subset.row=top.cercariae.sce) 
+reducedDimNames(cercariae.sce)
+```
 
 
 Next comes clustering and plotting of clusters.
