@@ -1,0 +1,988 @@
+---
+title: "marker_evidence_85_50"
+author: "T Attenborough"
+date: "2024-03-22"
+output: html_document
+---
+
+# loading libraries
+
+```{r}
+library(scDblFinder)
+library(SingleCellExperiment)
+library(Seurat) #Seurat v5
+library(patchwork)
+library(here)
+library(ggplot2)
+library(clustree)
+library(ggrepel)
+library(tidyseurat)
+library(RColorBrewer)
+library(DoubletFinder)
+library(ggpmisc)
+library(ggspectra)
+library(EBImage)
+library(BPCells)
+library(presto)
+library(BiocParallel)
+library(sceasy)
+library(scuttle)
+library(tidyverse)
+library(cluster)
+library(dynamicTreeCut)
+library(pheatmap)
+library(scater)
+library(paletteer)   # color palettes
+library(glmGamPoi)
+library(biomaRt)
+library(phateR)
+library(SCISSORS)
+```
+
+```{r}
+saveRDS(cercariae, file = "cercariae_anno.rds") #saves this version of the dataset
+
+```
+
+# setup
+
+This saves today's date for later
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+Load the saved R obj
+```{r}
+cercariae <- readRDS(file = "/Users/ta13/R_git/cercariae_seurat5/cercariae_QC-ed.rds")
+```
+
+```{r}
+out_dir <- "/Users/ta13/R_git/cercariae_seurat5/marker_evidence_85"
+```
+
+# Initial normalisation and clustering
+
+```{r}
+cercariae <- NormalizeData(cercariae)
+cercariae <- FindVariableFeatures(cercariae, selection.method = "vst", nfeatures = 2000)
+# Identify the 10 most highly variable genes
+top10 <- head(VariableFeatures(cercariae), 10)
+top10
+
+all.genes <- rownames(cercariae)
+cercariae <- ScaleData(cercariae, features = all.genes,vars.to.regress = c("percent.mt", "plex"))
+```
+
+Here, we perform PCA on the scaled data. The most variable features selected earlier are used.
+```{r}
+cercariae <- RunPCA(cercariae, features = VariableFeatures(object = cercariae),npcs = 100) #shows top contributing features for the PCs
+VizDimLoadings(cercariae, dims = 1:2, reduction = "pca") #shows the weightings of top contributing features to pcs 1 and 2
+DimHeatmap(cercariae, dims = 1, cells = 500, balanced = TRUE) #plots heatmap of top 500 mist variable cells for PC1, with relative gene expression
+DimHeatmap(cercariae, dims = 1:15, cells = 500, balanced = TRUE) #this gives the heatmaps for PCs 1-15, so you can visually inspect the genes/PCs
+```
+
+Use JackStraw to randomly permute data in 1% chunks. Here with 100 replicates and for 100 PCs
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+
+#cercariae <- JackStraw(cercariae, num.replicate = 100, dims =100) #do the permutation
+#cercariae <- ScoreJackStraw(cercariae, dims = 1:100) #extract the scores
+#JackStrawPlot(cercariae, dims = 1:100) #plot the p-vals for PCs. Dashed line giives null distribution
+#ggsave("marker_evidence_85/cercariae_jackstrawplot100.pdf", width = 30, height = 15, units = c('cm'))
+
+ElbowPlot(cercariae, ndims = 100)  #ranks PCs by percentage of variation. A clear dropoff is sometimes seen, though not really here.
+ggsave("marker_evidence_85/cercariae_elbowplot100_RNA.pdf")
+```
+
+Next comes clustering and plotting of clusters.
+
+Choosing 94 PCs, as after that is the first with p-val > 0.05
+```{r}
+cercariae <- FindNeighbors(cercariae, dims = 1:85) #here construct k-nearst neighbours graoh based on euclidean distance in PCA space, then refine edge weights based on Jaccard similarity. this takes the number of PCs previously determined as importan (here 15 PCs_)
+cercariae <- FindClusters(cercariae, resolution = 1) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+# Select a range of resolutions
+# Select a range of resolutions
+resolution.range <- seq(from = 0, to = 2, by = 0.2)
+
+# Find clusters using a range of resolutions
+cercariae <- Seurat::FindClusters(object = cercariae, resolution = resolution.range)
+
+clustree(cercariae)
+ggsave("marker_evidence_85/cercariae.clust_85PC_0_to_2_tree_RNA.pdf", width = 50, height = 30, units = c('cm'))
+```
+
+```{r}
+cercariae <- FindClusters(cercariae, resolution = 1) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+cercariae <- RunUMAP(cercariae, dims = 1:85) #runs umap to visualise the clusters. Need to set the number of PCs
+DimPlot(cercariae, reduction = "umap", label=T) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariaeclust_85PC_1res_RNAmarker_evidence_85.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "id", shuffle = TRUE) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariae_85PC_1res_marker_evidence_85_id_RNA.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "plex", shuffle = TRUE) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariae_85PC_1res_marker_evidence_85_plex_RNA.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "sex", shuffle = TRUE) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariae_85PC_1res_marker_evidence_85_sex_RNA.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "batch", shuffle = TRUE) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariae_85PC_1res_marker_evidence_85_batch_RNA.pdf")
+
+FeaturePlot(cercariae, features="percent.mt", label=TRUE)
+ggsave("marker_evidence_85/cercariae_85PC_1res_marker_evidence_85_mt_RNA.pdf")
+
+FeaturePlot(cercariae, features="nCount_RNA", label=TRUE)
+ggsave("marker_evidence_85/cercariae_85PC_1res_marker_evidence_85_UMIs_RNA.pdf")
+
+FeaturePlot(cercariae, features="nFeature_RNA", label=TRUE)
+ggsave("marker_evidence_85/cercariae_85PC_1res_marker_evidence_85_genes_RNA.pdf")
+```
+
+```{r}
+# run sctransform
+cercariae <- SCTransform(cercariae, verbose = TRUE, vars.to.regress = c("percent.mt", "plex"), do.scale=TRUE, do.center=TRUE)
+```
+
+Here, we perform PCA on the scaled data. The most variable features selected earlier are used.
+```{r}
+#DefaultAssay(cercariae) <- "SCT"
+cercariae <- RunPCA(cercariae, features = VariableFeatures(object = cercariae), npcs=100) #shows top contributing features for the PCs
+VizDimLoadings(cercariae, dims = 1:2, reduction = "pca") #shows the weightings of top contributing features to pcs 1 and 2
+DimHeatmap(cercariae, dims = 1, cells = 500, balanced = TRUE) #plots heatmap of top 500 mist variable cells for PC1, with relative gene expression
+```
+
+```{r}
+ElbowPlot(cercariae, ndims = 100)  #ranks PCs by percentage of variation. A clear dropoff is sometimes seen, though not really here.
+ggsave("marker_evidence_85/cercariae_elbowplot100_SCT.pdf")
+```
+
+```{r}
+cercariae <- FindNeighbors(cercariae, dims = 1:85) #here construct k-nearst neighbours graoh based on euclidean distance in PCA space, then refine edge weights based on Jaccard similarity. this takes the number of PCs previously determined as importan (here 15 PCs_)
+cercariae <- FindClusters(cercariae, resolution = 1) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+# Select a range of resolutions
+# Select a range of resolutions
+resolution.range <- seq(from = 0, to = 2, by = 0.2)
+
+# Find clusters using a range of resolutions
+cercariae <- Seurat::FindClusters(object = cercariae, resolution = resolution.range)
+
+clustree(cercariae)
+ggsave("marker_evidence_85/ccercariae.clust_85PC_0_to_2_tree_SCT.pdf", width = 50, height = 30, units = c('cm'))
+```
+
+```{r}
+cercariae <- FindNeighbors(cercariae, dims = 1:85) #here construct k-nearst neighbours graoh based on euclidean distance in PCA space, then refine edge weights based on Jaccard similarity. this takes the number of PCs previously determined as importan (here 15 PCs_)
+cercariae <- FindClusters(cercariae, resolution = 0.6) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+cercariae <- RunUMAP(cercariae, dims = 1:85) #runs umap to visualise the clusters. Need to set the number of PCs
+DimPlot(cercariae, reduction = "umap") #visulaises the UMAP
+ggsave("marker_evidence_85/cercariaeclust_85PC_0.6res_SCT.pdf")
+```
+
+```{r}
+sil_score_df <- ComputeSilhouetteScores(cercariae, avg = FALSE)
+ggplot(sil_score_df, aes(x = Cluster, y = Score, fill = Cluster)) + 
+  geom_violin(draw_quantiles = 0.5, 
+              scale = "width", 
+              size = 1, 
+              show.legend = FALSE) + 
+  labs(x = "Louvain Cluster", 
+       y = "Silhouette Score") + 
+  theme_classic(base_size = 14) +
+  theme(panel.grid.major.y = element_line(color = "grey80"))
+ggsave("marker_evidence_85/cercariaeclust_85PC_0.6res_SCT_silhouette.pdf", width = 30, height = 15, units = c('cm'))
+```
+
+```{r}
+DimPlot(cercariae, reduction = "umap", label=T) #visulaises the UMAP
+plot1 <- DimPlot(cercariae, reduction = "umap", label = FALSE, repel = TRUE, label.box = FALSE) + NoLegend()
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps=Inf)
+
+ggsave("marker_evidence_85/cercariaeclust_85PC_0.6res_SCT_lbls.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "id", shuffle = TRUE) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariae_85PC_0.6res_cerc_id_SCT.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "plex", shuffle = TRUE) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariae_85PC_0.6res_cerc_plex_SCT.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "sex", shuffle = TRUE) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariae_85PC_0.6res_cerc_sex_SCT.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "batch", shuffle = TRUE) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariae_85PC_0.6res_cerc_batch_SCT.pdf")
+
+FeaturePlot(cercariae, features="percent.mt", label=TRUE)
+ggsave("marker_evidence_85/cercariae_85PC_0.6res_cerc_mt_SCT.pdf")
+
+FeaturePlot(cercariae, features="nCount_RNA", label=TRUE)
+ggsave("marker_evidence_85/cercariae_85PC_0.6res_cerc_UMIs_SCT.pdf")
+
+FeaturePlot(cercariae, features="nFeature_RNA", label=TRUE)
+ggsave("marker_evidence_85/cercariae_85PC_0.6res_cerc_genes_SCT.pdf")
+```
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+
+cercariae.markers_roc_no_lbls <- FindAllMarkers(cercariae, only.pos = TRUE, min.pct = 0.2, logfc.threshold = 0.2, test.use = "roc", return.thresh = 0.2)
+cercariae.top5_roc_no_lbls=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+```
+
+
+```{r}
+write.csv(x=cercariae.markers_roc_no_lbls, file=paste0('marker_evidence_85/marker_roc_no_lbls_85PCres0.6-quick_', st, '.csv')) #save this as a csv
+#marker_genes <- read.csv("scissors_on_70/markertop5_roc_no_lbls_70pcres0.3_2024-03-08.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+cercariae.top5_roc_no_lbls=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+v10_genelist <- read.csv("/Users/ta13/R_git/cerc_som_v10/v10_genes_with_descriptions_2023-04-17.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+v10_genelist$X <- NULL
+
+cercariae.top5_roc_no_lbls$gene <- gsub('\\-', '_', cercariae.top5_roc_no_lbls$gene) #replace dashes in geneid with underscores
+cercariae.top5_roc_no_lbls <- cercariae.top5_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+write.csv(x=cercariae.top5_roc_no_lbls, file=paste0('marker_evidence_85/markertop5_roc_no_lbls_85PCres0.6-quick_', st, '.csv')) #save this as a csv
+
+cercariae.markers_roc_no_lbls$gene <- gsub('\\-', '_', cercariae.markers_roc_no_lbls$gene) #replace dashes in geneid with underscores
+cercariae.markers_roc_no_lbls <- cercariae.markers_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+```
+
+```{r}
+dotplot_features=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% top_n(n = 5, wt = myAUC)
+dotplot_features$description <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$description, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("marker_evidence_85/cercariae_top5genes_85PC_res0.6_",st, ".pdf", sep = ""), width = 85, height = 50, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("marker_evidence_85/cercariae_top5genes_85PC_res0.6_anno_",st, ".pdf", sep = ""), width = 85, height = 50, units = c('cm'))
+```
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+VlnPlot(cercariae, features = "Smp-050220") + NoLegend()
+ggsave("marker_evidence_85/cercariae_vln-85PC_res0.6-Smp-050220-.pdf", width = 25, height = 15, units = c('cm'))
+plot1 <- FeaturePlot(cercariae, features = "Smp-050220")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+ggsave("marker_evidence_85/cercariae_85PC_res0.6-Smp-050220-.pdf", width = 25, height = 15, units = c('cm'))
+```
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+VlnPlot(cercariae, features = "Smp-073270") + NoLegend()
+ggsave("marker_evidence_85/cercariae_vln-85PC_res0.6-Smp-073270-.pdf", width = 25, height = 15, units = c('cm'))
+plot1 <- FeaturePlot(cercariae, features = "Smp-073270")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+ggsave("marker_evidence_85/cercariae_85PC_res0.6-Smp-073270-.pdf", width = 25, height = 15, units = c('cm'))
+```
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+VlnPlot(cercariae, features = "Smp-085540") + NoLegend()
+ggsave("marker_evidence_85/cercariae_vln-85PC_res0.6-Smp-085540-.pdf", width = 25, height = 15, units = c('cm'))
+plot1 <- FeaturePlot(cercariae, features = "Smp-085540")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+ggsave("marker_evidence_85/cercariae_85PC_res0.6-Smp-085540-.pdf", width = 25, height = 15, units = c('cm'))
+```
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+VlnPlot(cercariae, features = "Smp-179320") + NoLegend()
+ggsave("marker_evidence_85/cercariae_vln-85PC_res0.6-Smp-179320-.pdf", width = 25, height = 15, units = c('cm'))
+plot1 <- FeaturePlot(cercariae, features = "Smp-179320")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+ggsave("marker_evidence_85/cercariae_85PC_res0.6-Smp-179320-.pdf", width = 25, height = 15, units = c('cm'))
+```
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+VlnPlot(cercariae, features = "Smp-318890") + NoLegend()
+ggsave("marker_evidence_85/cercariae_vln-85PC_res0.6-Smp-318890-.pdf", width = 25, height = 15, units = c('cm'))
+plot1 <- FeaturePlot(cercariae, features = "Smp-318890")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+ggsave("marker_evidence_85/cercariae_85PC_res0.6-Smp-318890-.pdf", width = 25, height = 15, units = c('cm'))
+```
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+VlnPlot(cercariae, features = "Smp-335600") + NoLegend()
+ggsave("marker_evidence_85/cercariae_vln-85PC_res0.6-Smp-335600-.pdf", width = 25, height = 15, units = c('cm'))
+plot1 <- FeaturePlot(cercariae, features = "Smp-335600")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+ggsave("marker_evidence_85/cercariae_85PC_res0.6-Smp-335600-.pdf", width = 25, height = 15, units = c('cm'))
+```
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+VlnPlot(cercariae, features = "Smp-163710") + NoLegend()
+ggsave("marker_evidence_85/cercariae_vln-85PC_res0.6-Smp-163710-.pdf", width = 25, height = 15, units = c('cm'))
+plot1 <- FeaturePlot(cercariae, features = "Smp-163710")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+ggsave("marker_evidence_85/cercariae_85PC_res0.6-Smp-163710-.pdf", width = 25, height = 15, units = c('cm'))
+```
+
+```{r}
+current_Markers <- read.csv("/Users/ta13/R_git/cercariae_seurat5/marker_evidence_85/markertop5_roc_no_lbls_85PCres0.6-quick_2024-04-03.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+current_longlist_markers <- read.csv("/Users/ta13/R_git/cercariae_seurat5/marker_evidence_85/marker_roc_no_lbls_85PCres0.6-quick_2024-04-03.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+
+```
+
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+VlnPlot(cercariae, features = "Smp-141480") + NoLegend()
+ggsave("marker_evidence_85/cercariae_vln-85PC_res0.6-Smp-160670-.pdf", width = 25, height = 15, units = c('cm'))
+plot1 <- FeaturePlot(cercariae, features = "Smp-133830")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+ggsave("marker_evidence_85/cercariae_85PC_res0.6-Smp-133830-.pdf", width = 25, height = 15, units = c('cm'))
+```
+
+Cluster 2 seems like both muscle and stem, with no clear markers – does it need to be split?
+```{r}
+cercariae <- FindSubCluster(
+  cercariae,
+  "2",
+  graph.name = "SCT_snn",
+  subcluster.name = "C2",
+  resolution = 0.3,
+  algorithm = 2)
+
+table(cercariae$C2)
+cercariae <- SetIdent(cercariae, value = cercariae@meta.data$C2)
+DimPlot(cercariae, reduction = "umap", label=T) #visulaises the UMAP
+plot1 <- DimPlot(cercariae, reduction = "umap", label = FALSE, repel = TRUE, label.box = FALSE) + NoLegend()
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps=Inf)
+ggsave("marker_evidence_85/cercariae_85PC_res0.6-_C2.pdf", width = 25, height = 15, units = c('cm'))
+```
+
+
+```{r}
+cercariae <- RenameIdents(object = cercariae, 
+                               "0" = "Muscle",
+                          "1" = "Neuron",
+                          "2" = "Muscle/neuron",
+                          "3" = "Ambiguous",
+                          "4" = "Muscle",
+                          "5" = "Tegument",
+                          "6" = "Muscle",
+                          "7" = "Parenchyma",
+                          "8" = "Muscle",
+                          "9" = "Muscle",
+                          "10" = "Protonephridia",
+                          "11" = "Neuron",
+                          "12" = "Neuron",
+                          "13" = "Parenchyma",
+                          "14" = "Stem",
+                          "15" = "Unknown",
+                          "16" = "Muscle/neuron",
+                          "17" = "Neuron",
+                          "18" = "Neuron",
+                          "19" = "Tegument",
+                          "20" = "Parenchyma",
+                          "21" = "Unknown",
+                          "22" = "Neuron",
+                          "23" = "Neuron",
+                          "24" = "Neuron",
+                          "25" = "Ciliary-plate-like",
+                          "26" = "Muscle",
+                          "27" = "Neuron",
+                          "28" = "Neuron",
+                          "29" = "Neuron",
+                          "30" = "Neuron",
+                          "31" = "Neuron",
+                          "32" = "Neuron",
+                          "33" = "Neuron",
+                          "34" = "Dynein",
+                          "35" = "Neuron",
+                          "36" = "Neuron",
+                          "37" = "Neuron",
+                          "38" = "Neuron",
+                          "39" = "Neuron",
+                          "40" = "Intestinal",
+                          "41" = "Neuron",
+                          "42" = "Neuron",
+                          "43" = "Neuron",
+                          "44" = "Muscle",
+                          "45" = "Tegument/neuron",
+                          "46" = "Neuron",
+                          "47" = "Neuron",
+                          "48" = "Neuron",
+                          "49" = "Neuron",
+                          "50" = "Neuron")
+cercariae$tissue_ID <- cercariae@active.ident
+```
+
+```{r}
+cercariae <- RenameIdents(object = cercariae, 
+                               "0" = "Muscle Smp_087250+",
+                          "1" = "Neuron Smp_050220+ Smp_073270+",
+                          "2" = "Muscle/neuron Smp_148110+",
+                          "3" = "Ambiguous Smp_165750+",
+                          "4" = "Muscle Smp_006560+",
+                          "5" = "Tegument Smp_057860+",
+                          "6" = "Muscle/ambiguous Smp_061940+",
+                          "7" = "Parenchyma Smp_090080+",
+                          "8" = "Muscle Smp_114565+",
+                          "9" = "Muscle Smp_068170+",
+                          "10" = "Protonephridia Smp_333140+",
+                          "11" = "Neuron Smp_127060+",
+                          "12" = "Neuron Smp_079970+",
+                          "13" = "Parenchyma",
+                          "14" = "Stem Smp_162370+",
+                          "15" = "Unknown Smp_244160+ Smp_074560+",
+                          "16" = "Muscle/neuron Smp_241470+",
+                          "17" = "Neuron Smp_121920+",
+                          "18" = "Neuron Smp_244365+",
+                          "19" = "Tegument Smp_085840+",
+                          "20" = "Parenchyma Smp_343170+ Smp_313560+",
+                          "21" = "Unknown Smp_057060+ Smp_347580+",
+                          "22" = "Neuron Smp_137940+ Smp_341500+",
+                          "23" = "Neuron Smp_071050+ Smp_194280+",
+                          "24" = "Neuron Smp_319030+ Smp_349500+",
+                          "25" = "Ciliary-plate-like Smp_096390+ Smp_158890+",
+                          "26" = "Muscle Smp_332470+ Smp_008660+",
+                          "27" = "Neuron Smp_212410+ Smp_163090+",
+                          "28" = "Neuron Smp_141310+ Smp_004710+",
+                          "29" = "Neuron Smp_159950+",
+                          "30" = "Neuron Smp_045470+",
+                          "31" = "Neuron Smp_070100+ Smp_201600+",
+                          "32" = "Neuron Smp_152280+ Smp_333790+",
+                          "33" = "Neuron Smp_161800+ Smp_046120+",
+                          "34" = "Dynein Smp_331550+",
+                          "35" = "Neuron Smp_170790+",
+                          "36" = "Neuron Smp_344930+ Smp_135250+",
+                          "37" = "Neuron Smp_129230+ Smp_200800+",
+                          "38" = "Neuron Smp_346080+",
+                          "39" = "Neuron Smp_200110+ Smp_106010+",
+                          "40" = "Intestinal Smp_162770+",
+                          "41" = "Neuron Smp_058380+",
+                          "42" = "Neuron Smp_134550+",
+                          "43" = "Neuron Smp_312390+",
+                          "44" = "Muscle Smp_211020+",
+                          "45" = "Tegument/neuron Smp_195060+ Smp_027990+",
+                          "46" = "Neuron Smp_342800+ Smp_057530+",
+                          "47" = "Neuron Smp_042120+ Smp_141480+",
+                          "48" = "Neuron Smp_136760+",
+                          "49" = "Neuron Smp_099670+",
+                          "50" = "Neuron Smp_088360+")
+cercariae$cluster_ID <- cercariae@active.ident
+```
+
+You can use this code to set them back to the original numbers.
+```{r}
+Idents(cercariae) <- cercariae@meta.data$SCT_snn_res.0.6
+```
+
+```{r}
+cercariae <- RenameIdents(object = cercariae, 
+                               "0" = "",
+                          "1" = "",
+                          "2" = "",
+                          "3" = "",
+                          "4" = "",
+                          "5" = "",
+                          "6" = "",
+                          "7" = "",
+                          "8" = "",
+                          "9" = "",
+                          "10" = "",
+                          "11" = "",
+                          "12" = "",
+                          "13" = "",
+                          "14" = "",
+                          "15" = "",
+                          "16" = "",
+                          "17" = "",
+                          "18" = "",
+                          "19" = "",
+                          "20" = "",
+                          "21" = "",
+                          "22" = "",
+                          "23" = "",
+                          "24" = "",
+                          "25" = "",
+                          "26" = "",
+                          "27" = "",
+                          "28" = "",
+                          "29" = "",
+                          "30" = "",
+                          "31" = "",
+                          "32" = "",
+                          "33" = "",
+                          "34" = "",
+                          "35" = "",
+                          "36" = "",
+                          "37" = "",
+                          "38" = "",
+                          "39" = "",
+                          "40" = "",
+                          "41" = "",
+                          "42" = "",
+                          "43" = "",
+                          "44" = "",
+                          "45" = "",
+                          "46" = "",
+                          "47" = "",
+                          "48" = "",
+                          "49" = "",
+                          "50" = "")
+cercariae$tissue_ID <- cercariae@active.ident
+```
+
+```{r}
+cercariae <- RenameIdents(object = cercariae, 
+                               "0" = "",
+                          "1" = "",
+                          "2" = "",
+                          "3" = "",
+                          "4" = "",
+                          "5" = "",
+                          "6" = "",
+                          "7" = "",
+                          "8" = "",
+                          "9" = "",
+                          "10" = "",
+                          "11" = "",
+                          "12" = "",
+                          "13" = "",
+                          "14" = "",
+                          "15" = "",
+                          "16" = "",
+                          "17" = "",
+                          "18" = "",
+                          "19" = "",
+                          "20" = "",
+                          "21" = "",
+                          "22" = "",
+                          "23" = "",
+                          "24" = "",
+                          "25" = "",
+                          "26" = "",
+                          "27" = "",
+                          "28" = "",
+                          "29" = "",
+                          "30" = "",
+                          "31" = "",
+                          "32" = "",
+                          "33" = "",
+                          "34" = "",
+                          "35" = "",
+                          "36" = "",
+                          "37" = "",
+                          "38" = "",
+                          "39" = "",
+                          "40" = "",
+                          "41" = "",
+                          "42" = "",
+                          "43" = "",
+                          "44" = "",
+                          "45" = "",
+                          "46" = "",
+                          "47" = "",
+                          "48" = "",
+                          "49" = "",
+                          "50" = "")
+cercariae$tissue_ID <- cercariae@active.ident
+```
+
+```{r}
+cercariae <- RenameIdents(object = cercariae, 
+                               "0" = "Muscle_combi",
+                          "1" = "1",
+                          "2_0" = "2_0",
+                          "2_1" = "2_1",
+                          "2_2" = "2_2",
+                          "3" = "3",
+                          "4" = "4",
+                          "5" = "5",
+                          "6" = "Muscle_combi",
+                          "7" = "7",
+                          "8" = "Muscle_combi",
+                          "9" = "Muscle_combi",
+                          "10" = "10",
+                          "11" = "11",
+                          "12" = "12",
+                          "13" = "13",
+                          "14" = "14",
+                          "15" = "15",
+                          "16" = "16",
+                          "17" = "17",
+                          "18" = "18",
+                          "19" = "19",
+                          "20" = "20",
+                          "21" = "21",
+                          "22" = "22",
+                          "23" = "23",
+                          "24" = "24",
+                          "25" = "25",
+                          "26" = "26",
+                          "27" = "27",
+                          "28" = "28",
+                          "29" = "29",
+                          "30" = "30",
+                          "31" = "31",
+                          "32" = "32",
+                          "33" = "33",
+                          "34" = "34",
+                          "35" = "35",
+                          "36" = "36",
+                          "37" = "37",
+                          "38" = "38",
+                          "39" = "39",
+                          "40" = "40",
+                          "41" = "41",
+                          "42" = "42",
+                          "43" = "43",
+                          "44" = "44",
+                          "45" = "45",
+                          "46" = "46",
+                          "47" = "47",
+                          "48" = "48",
+                          "49" = "49",
+                          "50" = "50")
+cercariae$temorary_ID <- cercariae@active.ident
+```
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+
+cercariae.markers_roc_no_lbls <- FindAllMarkers(cercariae, only.pos = TRUE, min.pct = 0.2, logfc.threshold = 0.2, test.use = "roc", return.thresh = 0.2)
+cercariae.top5_roc_no_lbls=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+```
+
+```{r}
+write.csv(x=cercariae.markers_roc_no_lbls, file=paste0('marker_evidence_85/marker_roc_no_lbls_85PCres0.6-quick__C2', st, '.csv')) #save this as a csv
+#marker_genes <- read.csv("scissors_on_70/markertop5_roc_no_lbls_70pcres0.3_2024-03-08.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+cercariae.top5_roc_no_lbls=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+v10_genelist <- read.csv("/Users/ta13/R_git/cerc_som_v10/v10_genes_with_descriptions_2023-04-17.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+v10_genelist$X <- NULL
+
+cercariae.top5_roc_no_lbls$gene <- gsub('\\-', '_', cercariae.top5_roc_no_lbls$gene) #replace dashes in geneid with underscores
+cercariae.top5_roc_no_lbls <- cercariae.top5_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+write.csv(x=cercariae.top5_roc_no_lbls, file=paste0('marker_evidence_85/markertop5_roc_no_lbls_85PCres0.6-quick__C2', st, '.csv')) #save this as a csv
+
+cercariae.markers_roc_no_lbls$gene <- gsub('\\-', '_', cercariae.markers_roc_no_lbls$gene) #replace dashes in geneid with underscores
+cercariae.markers_roc_no_lbls <- cercariae.markers_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+```
+
+```{r}
+dotplot_features=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% top_n(n = 5, wt = myAUC)
+dotplot_features$description <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$description, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("marker_evidence_85/cercariae_top5genes_85PC_res0.6__C2",st, ".pdf", sep = ""), width = 85, height = 50, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("marker_evidence_85/cercariae_top5genes_85PC_res0.6_anno__C2",st, ".pdf", sep = ""), width = 85, height = 50, units = c('cm'))
+```
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+VlnPlot(cercariae, features = "Smp-050220") + NoLegend()
+ggsave("marker_evidence_85/cercariae_vln-85PC_res0.6-Smp-050220-_C2.pdf", width = 25, height = 15, units = c('cm'))
+plot1 <- FeaturePlot(cercariae, features = "Smp-050220")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+ggsave("marker_evidence_85/cercariae_85PC_res0.6-Smp-050220-_C2.pdf", width = 25, height = 15, units = c('cm'))
+```
+
+```{r}
+cercariae <- RenameIdents(object = cercariae, 
+                               "Muscle_combi" = "Muscle",
+                          "1" = "Neuron",
+                          "2_0" = "Ambiguous",
+                          "2_1" = "Neuron",
+                          "2_2" = "Ambiguous",
+                          "3" = "Ambiguous",
+                          "4" = "Muscle",
+                          "5" = "Tegument",
+                          "7" = "Parenchyma",
+                          "10" = "Protonephridia",
+                          "11" = "Neuron",
+                          "12" = "Neuron",
+                          "13" = "Parenchyma",
+                          "14" = "Stem",
+                          "15" = "Unknown",
+                          "16" = "Muscle/neuron",
+                          "17" = "Neuron",
+                          "18" = "Neuron",
+                          "19" = "Tegument",
+                          "20" = "Parenchyma",
+                          "21" = "Unknown",
+                          "22" = "Neuron",
+                          "23" = "Neuron",
+                          "24" = "Neuron",
+                          "25" = "Ciliary-plate-like",
+                          "26" = "Muscle",
+                          "27" = "Neuron",
+                          "28" = "Neuron",
+                          "29" = "Neuron",
+                          "30" = "Neuron",
+                          "31" = "Neuron",
+                          "32" = "Neuron",
+                          "33" = "Neuron",
+                          "34" = "Dynein",
+                          "35" = "Neuron",
+                          "36" = "Neuron",
+                          "37" = "Neuron",
+                          "38" = "Neuron",
+                          "39" = "Neuron",
+                          "40" = "Intestinal",
+                          "41" = "Neuron",
+                          "42" = "Neuron",
+                          "43" = "Neuron",
+                          "44" = "Muscle",
+                          "45" = "Neuron",
+                          "46" = "Neuron",
+                          "47" = "Neuron",
+                          "48" = "Neuron",
+                          "49" = "Neuron",
+                          "50" = "Neuron")
+cercariae$tissue_ID <- cercariae@active.ident
+```
+
+Subset just the neurons
+```{r}
+cercariae <- subset(x = cercariae, idents = "Neuron")
+```
+
+Initial normalisation and clustering
+```{r}
+cercariae <- NormalizeData(cercariae)
+cercariae <- FindVariableFeatures(cercariae, selection.method = "vst", nfeatures = 2000)
+# Identify the 10 most highly variable genes
+top10 <- head(VariableFeatures(cercariae), 10)
+top10
+
+all.genes <- rownames(cercariae)
+cercariae <- ScaleData(cercariae, features = all.genes,vars.to.regress = c("percent.mt", "plex"))
+```
+
+Here, we perform PCA on the scaled data. The most variable features selected earlier are used.
+```{r}
+cercariae <- RunPCA(cercariae, features = VariableFeatures(object = cercariae),npcs = 100) #shows top contributing features for the PCs
+VizDimLoadings(cercariae, dims = 1:2, reduction = "pca") #shows the weightings of top contributing features to pcs 1 and 2
+DimHeatmap(cercariae, dims = 1, cells = 500, balanced = TRUE) #plots heatmap of top 500 mist variable cells for PC1, with relative gene expression
+DimHeatmap(cercariae, dims = 1:15, cells = 500, balanced = TRUE) #this gives the heatmaps for PCs 1-15, so you can visually inspect the genes/PCs
+```
+
+Use JackStraw to randomly permute data in 1% chunks. Here with 100 replicates and for 100 PCs
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+
+cercariae <- JackStraw(cercariae, num.replicate = 100, dims =100) #do the permutation
+cercariae <- ScoreJackStraw(cercariae, dims = 1:100) #extract the scores
+JackStrawPlot(cercariae, dims = 1:100) #plot the p-vals for PCs. Dashed line giives null distribution
+ggsave("marker_evidence_85/cercariae_neurons_jackstrawplot100.pdf", width = 30, height = 15, units = c('cm'))
+
+ElbowPlot(cercariae, ndims = 100)  #ranks PCs by percentage of variation. A clear dropoff is sometimes seen, though not really here.
+ggsave("marker_evidence_85/cercariae_neurons_elbowplot100_RNA.pdf")
+```
+
+Next comes clustering and plotting of clusters.
+
+Choosing 70 PCs, as after that is the first with p-val > 0.01
+```{r}
+cercariae <- FindNeighbors(cercariae, dims = 1:70) #here construct k-nearst neighbours graoh based on euclidean distance in PCA space, then refine edge weights based on Jaccard similarity. this takes the number of PCs previously determined as importan (here 15 PCs_)
+cercariae <- FindClusters(cercariae, resolution = 1) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+# Select a range of resolutions
+# Select a range of resolutions
+resolution.range <- seq(from = 0, to = 2, by = 0.2)
+
+# Find clusters using a range of resolutions
+cercariae <- Seurat::FindClusters(object = cercariae, resolution = resolution.range)
+
+clustree(cercariae)
+ggsave("marker_evidence_85/cercariae_neurons.clust_70PC_0_to_2_tree_RNA.pdf", width = 40, height = 30, units = c('cm'))
+```
+
+```{r}
+cercariae <- FindClusters(cercariae, resolution = 1) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+cercariae <- RunUMAP(cercariae, dims = 1:70) #runs umap to visualise the clusters. Need to set the number of PCs
+DimPlot(cercariae, reduction = "umap", label=T) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariae_neuronsclust_70PC_1res_RNAmarker_evidence_85.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "id", shuffle = TRUE) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariae_neurons_70PC_1res_marker_evidence_85_id_RNA.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "plex", shuffle = TRUE) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariae_neurons_70PC_1res_marker_evidence_85_plex_RNA.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "sex", shuffle = TRUE) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariae_neurons_70PC_1res_marker_evidence_85_sex_RNA.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "batch", shuffle = TRUE) #visulaises the UMAP
+ggsave("marker_evidence_85/cercariae_neurons_70PC_1res_marker_evidence_85_batch_RNA.pdf")
+
+FeaturePlot(cercariae, features="percent.mt", label=TRUE)
+ggsave("marker_evidence_85/cercariae_neurons_70PC_1res_marker_evidence_85_mt_RNA.pdf")
+
+FeaturePlot(cercariae, features="nCount_RNA", label=TRUE)
+ggsave("marker_evidence_85/cercariae_neurons_70PC_1res_marker_evidence_85_UMIs_RNA.pdf")
+
+FeaturePlot(cercariae, features="nFeature_RNA", label=TRUE)
+ggsave("marker_evidence_85/cercariae_neurons_70PC_1res_marker_evidence_85_genes_RNA.pdf")
+```
+
+
+```{r}
+# run sctransform
+cercariae <- SCTransform(cercariae, vars.to.regress = c("percent.mt", "plex"), do.scale=TRUE, do.center=TRUE) 
+```
+
+
+Here, we perform PCA on the scaled data. The most variable features selected earlier are used.
+```{r}
+#DefaultAssay(cercariae) <- "SCT"
+cercariae <- RunPCA(cercariae, features = VariableFeatures(object = cercariae), npcs=100) #shows top contributing features for the PCs
+VizDimLoadings(cercariae, dims = 1:2, reduction = "pca") #shows the weightings of top contributing features to pcs 1 and 2
+DimHeatmap(cercariae, dims = 1, cells = 500, balanced = TRUE) #plots heatmap of top 500 mist variable cells for PC1, with relative gene expression
+```
+
+
+```{r}
+ElbowPlot(cercariae, ndims = 100)  #ranks PCs by percentage of variation. A clear dropoff is sometimes seen, though not really here.
+ggsave("marker_evidence_85/cercariae_elbowplot100_SCT.pdf")
+```
+
+Choosing 70 PCs, as after that is the first with p-val > 0.001
+```{r}
+cercariae <- FindNeighbors(cercariae, dims = 1:70) #here construct k-nearst neighbours graoh based on euclidean distance in PCA space, then refine edge weights based on Jaccard similarity. this takes the number of PCs previously determined as importan (here 15 PCs_)
+cercariae <- FindClusters(cercariae, resolution = 1) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+# Select a range of resolutions
+# Select a range of resolutions
+resolution.range <- seq(from = 0, to = 2, by = 0.2)
+
+# Find clusters using a range of resolutions
+cercariae <- Seurat::FindClusters(object = cercariae, resolution = resolution.range)
+
+clustree(cercariae)
+ggsave("marker_evidence_85/ccercariae.clust_70PC_0_to_2_tree_SCT)regresssed.pdf", width = 40, height = 30, units = c('cm'))
+```
+
+```{r}
+cercariae <- FindNeighbors(cercariae, dims = 1:70) #here construct k-nearst neighbours graoh based on euclidean distance in PCA space, then refine edge weights based on Jaccard similarity. this takes the number of PCs previously determined as importan (here 15 PCs_)
+cercariae <- FindClusters(cercariae, resolution = 0.7) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+cercariae <- RunUMAP(cercariae, dims = 1:70) #runs umap to visualise the clusters. Need to set the number of PCs
+DimPlot(cercariae, reduction = "umap") #visulaises the UMAP
+ggsave("marker_evidence_85/cercariaeclust_70PC_0.7res_SCT_regress_percent.mt_and_plex.pdf")
+```
+
+
+```{r}
+cercariae.markers_roc_no_lbls <- FindAllMarkers(cercariae, only.pos = TRUE, min.pct = 0.2, logfc.threshold = 0.2, test.use = "roc", return.thresh = 0.2)
+cercariae.top5_roc_no_lbls=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+```
+
+```{r}
+write.csv(x=cercariae.markers_roc_no_lbls, file=paste0('marker_evidence_85/markertop5_roc_70PC_0.7res_neurons_', st, '.csv')) #save this as a csv
+#marker_genes <- read.csv("scissors_on_70/markertop5_roc_no_lbls_70pcres0.3_2024-03-08.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+cercariae.top5_roc_no_lbls=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+v10_genelist <- read.csv("/Users/ta13/R_git/cerc_som_v10/v10_genes_with_descriptions_2023-04-17.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+v10_genelist$X <- NULL
+
+cercariae.top5_roc_no_lbls$gene <- gsub('\\-', '_', cercariae.top5_roc_no_lbls$gene) #replace dashes in geneid with underscores
+cercariae.top5_roc_no_lbls <- cercariae.top5_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+
+cercariae.markers_roc_no_lbls$gene <- gsub('\\-', '_', cercariae.markers_roc_no_lbls$gene) #replace dashes in geneid with underscores
+cercariae.markers_roc_no_lbls <- cercariae.markers_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+write.csv(x=cercariae.markers_roc_no_lbls, file=paste0('marker_evidence_85/markertop5_roc_70PC_0.7res_neurons_anno', st, '.csv')) #save this as a csv
+
+```
+
+```{r}
+dotplot_features=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% top_n(n = 5, wt = myAUC)
+dotplot_features$description <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$description, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("marker_evidence_85/cercariae_top5genes_70PC_0.7res_neurons_",st, ".pdf", sep = ""), width = 85, height = 40, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("marker_evidence_85/cercariae_70PC_0.7res_neurons_anno_",st, ".pdf", sep = ""), width = 85, height = 40, units = c('cm'))
+```
+
+```{r}
+current_Markers <- read.csv("/Users/ta13/R_git/cercariae_seurat5/marker_evidence_85/markertop5_roc_70PC_0.7res_neurons_anno2024-04-09.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+current_Markers_anno=current_Markers %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+```
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+VlnPlot(cercariae, features = "Smp-106010") + NoLegend()
+ggsave("marker_evidence_85/cercariae_neuron_vln-85PC_res0.6-Smp-106010-.pdf", width = 25, height = 15, units = c('cm'))
+plot1 <- FeaturePlot(cercariae, features = "Smp-106010")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+ggsave("marker_evidence_85/cercariae_neuron_85PC_res0.6-Smp-106010-.pdf", width = 25, height = 15, units = c('cm'))
+```
+
+```{r}
+cercariae <- RenameIdents(object = cercariae, 
+                               "0" = "N",
+                          "1" = "",
+                          "2" = "",
+                          "3" = "",
+                          "4" = "",
+                          "5" = "",
+                          "6" = "",
+                          "7" = "",
+                          "8" = "",
+                          "9" = "",
+                          "10" = "",
+                          "11" = "",
+                          "12" = "",
+                          "13" = "",
+                          "14" = "",
+                          "15" = "",
+                          "16" = "",
+                          "17" = "",
+                          "18" = "",
+                          "19" = "",
+                          "20" = "",
+                          "21" = "",
+                          "22" = "",
+                          "23" = "",
+                          "24" = "",
+                          "25" = "Smp_106010",
+                          "26" = "Smp_129230",
+                          "27" = "Smp_346080",
+                          "28" = "Smp_266960",
+                          "29" = "Smp_152430",
+                          "30" = "Smp_340860",
+                          "31" = "Smp_312390",
+                          "32" = "Smp_134550",
+                          "33" = "Smp_195060",#NOT neurons?
+                          "34" = "Smp_142940",
+                          "35" = "Smp_346620",
+                          "36" = "Smp_195090",#maybe not neurons?
+                          "37" = "Smp_333570",
+                          "38" = "Smp_153210",
+                          "39" = "Smp_136760",
+                          "40" = "Smp_337300",
+                          "41" = "Smp_099670",
+                          "42" = "Smp_322590",
+                          "43" = "Smp_124210",
+                          "44" = "Smp_300080")
+cercariae$neuron_ID <- cercariae@active.ident
+```
