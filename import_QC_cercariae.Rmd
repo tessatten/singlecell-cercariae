@@ -17,18 +17,26 @@ library(clustree)
 library(ggrepel)
 library(tidyseurat)
 library(RColorBrewer)
-library(DoubletFinder)
 library(ggpmisc)
 library(ggspectra)
-library(EBImage)
-library(BPCells)
 library(presto)
 library(BiocParallel)
 library(sceasy)
 library(scuttle)
 library(tidyverse)
-library(SoupX)
+library(cluster)
+library(pheatmap)
 library(scater)
+library(paletteer)   # color palettes
+library(glmGamPoi)
+library(biomaRt)
+library(phateR)
+library(SCISSORS)
+library(dynamicTreeCut)
+library(scuttle)
+library(tidyverse)
+library(SoupX)
+library(paletteer)
 library(robustbase)
 ```
 
@@ -109,9 +117,13 @@ table(cercariae$stage)
 Now, doublet ID
 ```{r}
 set.seed(123)
-cercariae[["RNA3"]] <- as(object = cercariae[["RNA"]], Class = "Assay")
+assay_v3 <- CreateAssayObject(
+  counts = cercariae[["RNA"]]$counts
+)
 
-cercariae.sce <- as.SingleCellExperiment(cercariae, assay = "RNA3")
+cercariae[["RNA"]] <- assay_v3
+
+cercariae.sce <- as.SingleCellExperiment(cercariae, assay = "RNA")
 cercariae.sce <- scDblFinder(cercariae.sce, samples=cercariae.sce$plex, BPPARAM=MulticoreParam(3))
 
 table(cercariae.sce$scDblFinder.class)
@@ -125,9 +137,19 @@ colnames(colData(cercariae.sce))
 ```
 
 ```{r}
+ribosomal_list <- read.csv("/Users/ta13/R_git/cerc_som_v10/v10_ribosomalgenes_2024-01-11.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+ribosomal_list$Gene.stable.ID <- gsub('\\_', '-', ribosomal_list$Gene.stable.ID) #replace dashes with underscores
+DefaultAssay(cercariae) <- "RNA"
+
+ribo.gene <- ribosomal_list[ribosomal_list$Gene.stable.ID %in% rownames(cercariae),]
+ribo.gene
+myRiboGenes <- c(ribo.gene$Gene.stable.ID)
+```
+
+
+```{r}
 cercariae.sce <- addPerCellQC(cercariae.sce, subsets=list(Ribo=myRiboGenes))
 df <- perCellQCMetrics(cercariae.sce, subsets=list(Ribo=myRiboGenes))
-
 ```
 
 adaptive thresholds
@@ -148,23 +170,24 @@ qc.nexprs <- isOutlier(df$detected, log=TRUE, type="lower")
 attr(qc.lib, "thresholds")
 attr(qc.nexprs, "thresholds")
 ```
-
 ```{r}
-qc.mito <- isOutlier(df$subsets_Mito_percent, type="higher")
-attr(qc.mito, "thresholds")
-```
-
-```{r}
+df <- perCellQCMetrics(cercariae.sce, subsets=list(Ribo=myRiboGenes))
 qc.ribo <- isOutlier(df$subsets_Ribo_percent, type="higher")
 attr(qc.ribo, "thresholds")
 ```
 
+```{r}
+df <- perCellQCMetrics(cercariae.sce, subsets=list(Mito=mito.genes))
+qc.mito <- isOutlier(df$subsets_Mito_percent, type="higher", nmads = 3)
+attr(qc.mito, "thresholds")
+```
 
 ```{r}
 reasons <- quickPerCellQC(df, 
     sub.fields=c("subsets_Mito_percent"))
 colSums(as.matrix(reasons))
 ```
+
 
 
 ```{r}
@@ -611,7 +634,7 @@ VlnPlot(cercariae, features = c("percent.ribo"))
 ggsave("basic_all_cells/cercariae_95PC_1.8res_basic_all_cells_percent.ribo_SCT_vln.pdf")
 ```
 
-Label those that would be kept with 500 min UMIs
+
 ```{r}
 cercariae_metadata <- cercariae@meta.data
 # Multiple conditions when adding new column to dataframe:
