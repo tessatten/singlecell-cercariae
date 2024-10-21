@@ -16,17 +16,27 @@ library(clustree)
 library(ggrepel)
 library(tidyseurat)
 library(RColorBrewer)
-library(DoubletFinder)
 library(ggpmisc)
 library(ggspectra)
-library(EBImage)
-library(BPCells)
 library(presto)
 library(BiocParallel)
 library(sceasy)
 library(scuttle)
 library(tidyverse)
+library(cluster)
+library(pheatmap)
+library(scater)
+library(paletteer)   # color palettes
+library(glmGamPoi)
+library(biomaRt)
+library(phateR)
+library(SCISSORS)
+library(dynamicTreeCut)
+library(scuttle)
+library(tidyverse)
 library(SoupX)
+library(paletteer)
+library(robustbase)
 ```
 
 In this script, I am going to run the exact same script as init_filt_on_soupxeds, but on the output of the soupx adjusted matrices, to facilitate comparison and understnad the effect.
@@ -85,8 +95,11 @@ table(cercariae$stage)
 Now, doublet ID
 ```{r}
 set.seed(123)
-cercariae[["RNA3"]] <- as(object = cercariae[["RNA"]], Class = "Assay")
+assay_v3 <- CreateAssayObject(
+  counts = cercariae[["RNA"]]$counts
+)
 
+cercariae[["RNA"]] <- assay_v3
 cercariae.sce <- as.SingleCellExperiment(cercariae, assay = "RNA3")
 cercariae.sce <- scDblFinder(cercariae.sce, samples=cercariae.sce$plex, BPPARAM=MulticoreParam(3))
 
@@ -113,7 +126,7 @@ rm(cercariae.from.sce)
 cercariae@assays$RNA3 <- NULL
 ```
 
- Filter out cells with more than 10% mitochondrial gene expression and 500UMIs
+ Filter out cells with more than 5% mitochondrial gene expression and 500UMIs
 ```{r}
 cercariae[["percent.mt"]] <- PercentageFeatureSet(cercariae, pattern = "Smp-9")
 
