@@ -1,0 +1,238 @@
+---
+title: "dotplots_for_tissues"
+author: "T Attenborough"
+date: "2024-10-21"
+output: html_document
+---
+
+```{r}
+library(scDblFinder)
+library(SingleCellExperiment)
+library(Seurat) #Seurat v5
+library(patchwork)
+library(here)
+library(ggplot2)
+library(clustree)
+library(ggrepel)
+library(tidyseurat)
+library(RColorBrewer)
+library(ggpmisc)
+library(ggspectra)
+library(presto)
+library(BiocParallel)
+library(sceasy)
+library(scuttle)
+library(tidyverse)
+library(cluster)
+library(pheatmap)
+library(scater)
+library(paletteer)   # color palettes
+library(glmGamPoi)
+library(biomaRt)
+library(phateR)
+library(SCISSORS)
+library(dynamicTreeCut)
+library(scuttle)
+library(tidyverse)
+library(SoupX)
+library(paletteer)
+library(robustbase)
+```
+
+This saves today's date for later
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+```{r}
+cercariae <- readRDS(file = "/Users/ta13/R_git/final_cercariae/cercariae_26PC.rds")
+```
+
+```{r}
+cercariae <- RenameIdents(object = cercariae, 
+                               "0" = "Neuron 1",
+                          "1" = "Muscle 1",
+                          "2" = "Ambiguous",
+                          "3" = "Muscle 1",
+                          "4" = "Muscle 2",
+                          "5" = "Muscle 3",
+                          "6" = "Tegument 1",
+                          "7" = "Parenchyma",
+                          "8" = "Neuron 2",
+                          "9" = "Protonephridia",
+                          "10" = "Neuron 3",
+                          "11" = "Muscle 3",
+                          "12" = "Cerc-specific 1",
+                          "13" = "Stem",
+                          "14" = "Muscle 5",
+                          "15" = "Cerc-specific 2",
+                          "16" = "Neuron 4",
+                          "17" = "Oesophageal",
+                          "18" = "Cerc-specific 3",
+                          "19" = "Ciliary-plate-like",
+                          "20" = "Muscle 4",
+                          "21" = "Neuron 5",
+                          "22" = "Neuron 6",
+                          "23" = "Tegument 2",
+                          "24" = "Intestinal",
+                          "25" = "Neuron 7")
+cercariae$merged_ID <- cercariae@active.ident
+```
+
+
+```{r}
+markerGeneList <- read.csv("/Users/ta13/R_git/final_cercariae/marker_roc_lbls_26PCres0.6_2024-07-02.csv", header=TRUE, stringsAsFactors=FALSE)
+```
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+```
+
+Select the top 5 marker genes by AUC, by cluster
+```{r}
+dotplot_features=markerGeneList %>% group_by(cluster) %>% top_n(n = 5, wt = myAUC)
+dotplot_features$descriptions <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$descriptions, dotplot_features$gene, sep= "- ")
+```
+
+```{r}
+cercariae@active.ident <- factor(cercariae@active.ident, 
+                            levels=c("Ambiguous",
+                                    "Cerc-specific 3",
+                                    "Cerc-specific 2",
+                                    "Cerc-specific 1",
+                                    "Stem", 
+                                    "Parenchyma", 
+                                    "Protonephridia",
+                                    "Ciliary-plate-like",
+                                    "Intestinal", 
+                                    "Oesophageal",
+                                    "Tegument 2", 
+                                    "Tegument 1", 
+                                    "Muscle 5", 
+                                    "Muscle 4", 
+                                    "Muscle 3", 
+                                    "Muscle 2", 
+                                    "Muscle 1", 
+                                    "Neuron 7",
+                                    "Neuron 6",
+                                    "Neuron 5",
+                                    "Neuron 4",
+                                    "Neuron 3",
+                                    "Neuron 2",
+                                    "Neuron 1"))
+```
+
+Plot top 5 markers of each cluster by AUC
+```{r}
+dotplot_features=markerGeneList %>% group_by(cluster) %>% top_n(n = 5, wt = myAUC)
+dotplot_features$description <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$description, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("dotplots_for_tissues/cercariae_top5genes_26PC_res0.6_",st, ".pdf", sep = ""), width = 60, height = 20, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("dotplots_for_tissues/cercariae_top5genes_26PC_res0.6_anno_",st, ".pdf", sep = ""), width = 60, height = 30, units = c('cm'))
+```
+
+Plot top 3 markers of each cluster by AUC
+```{r}
+dotplot_features=markerGeneList %>% group_by(cluster) %>% top_n(n = 3, wt = myAUC)
+dotplot_features$description <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$description, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("dotplots_for_tissues/cercariae_top3genes_26PC_res0.6_",st, ".pdf", sep = ""), width = 50, height = 20, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("dotplots_for_tissues/cercariae_top3genes_26PC_res0.6_anno_",st, ".pdf", sep = ""), width = 50, height = 30, units = c('cm'))
+```
+
+First, the muscle clusters
+```{r}
+features <- subset(dotplot_features, cluster == "Muscle 1" | cluster == "Muscle 2" | cluster == "Muscle 3" | cluster == "Muscle 4" | cluster == "Muscle 5" , select = gene)
+features <- gsub('\\_', '-', features$gene) #replace dashes with underscores
+featurelabs <- subset(dotplot_features, cluster == "Muscle 1" | cluster == "Muscle 2" | cluster == "Muscle 3" | cluster == "Muscle 4" | cluster == "Muscle 5", select = nice_lbl)
+myNewLabs <- unique(featurelabs$nice_lbl)
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+
+ggsave(paste("dotplots_for_tissues/cercariae_top5genes_muscleclusts-",st, ".pdf"), width = 17, height = 18, units = c('cm'))
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("dotplots_for_tissues/cercariae_top5genes_muscleclusts_anno-",st, ".pdf"), width = 17, height = 27, units = c('cm'))
+```
+
+```{r}
+features <- subset(dotplot_features, cluster == "Neuron 1" | cluster == "Neuron 2" | cluster == "Neuron 3" | cluster == "Neuron 4" | cluster == "Neuron 5" | cluster == "Neuron 6" | cluster == "Neuron 7" , select = gene)
+features <- gsub('\\_', '-', features$gene) #replace dashes with underscores
+featurelabs <- subset(dotplot_features, cluster == "Neuron 1" | cluster == "Neuron 2" | cluster == "Neuron 3" | cluster == "Neuron 4" | cluster == "Neuron 5" | cluster == "Neuron 6" | cluster == "Neuron 7", select = nice_lbl)
+myNewLabs <- unique(featurelabs$nice_lbl)
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+
+ggsave(paste("dotplots_for_tissues/cercariae_top5genes_Neuronclusts-",st, ".pdf"), width = 22, height = 15, units = c('cm'))
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("dotplots_for_tissues/cercariae_top5genes_Neuronclusts_anno-",st, ".pdf"), width = 22, height = 27, units = c('cm'))
+```
+
+```{r}
+features <- subset(dotplot_features, cluster == "Tegument 1" | cluster == "Tegument 2" | cluster == "Oesophageal" | cluster == "Intestinal" | cluster == "Ciliary-plate-like" , select = gene)
+features <- gsub('\\_', '-', features$gene) #replace dashes with underscores
+featurelabs <- subset(dotplot_features, cluster == "Tegument 1" | cluster == "Tegument 2" | cluster == "Oesophageal" | cluster == "Intestinal" | cluster == "Ciliary-plate-like", select = nice_lbl)
+myNewLabs <- unique(featurelabs$nice_lbl)
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+
+ggsave(paste("dotplots_for_tissues/cercariae_top5genes_teg_and_digestiveclusts-",st, ".pdf"), width = 18, height = 16, units = c('cm'))
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("dotplots_for_tissues/cercariae_top5genes_teg_and_digestiveclusts_anno-",st, ".pdf"), width = 18, height = 26, units = c('cm'))
+```
+
+```{r}
+features <- subset(dotplot_features, cluster == "Protonephridia" | cluster == "Parenchyma" | cluster == "Stem" | cluster == "Cerc-specific 1" | cluster == "Cerc-specific 2" | cluster == "Cerc-specific 3" | cluster == "Ambiguous" , select = gene)
+features <- gsub('\\_', '-', features$gene) #replace dashes with underscores
+featurelabs <- subset(dotplot_features, cluster == "Protonephridia" | cluster == "Parenchyma" | cluster == "Stem" | cluster == "Cerc-specific 1" | cluster == "Cerc-specific 2" | cluster == "Cerc-specific 3" | cluster == "Ambiguous", select = nice_lbl)
+myNewLabs <- unique(featurelabs$nice_lbl)
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+
+ggsave(paste("dotplots_for_tissues/cercariae_top5genes_alltherestclusts-",st, ".pdf"), width = 20, height = 17, units = c('cm'))
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("dotplots_for_tissues/cercariae_top5genes_alltherestclusts_anno-",st, ".pdf"), width = 20, height = 27, units = c('cm'))
+```
