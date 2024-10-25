@@ -1,0 +1,107 @@
+---
+title: "metadata_UMAPs"
+author: "T Attenborough"
+date: "2024-10-25"
+output: html_document
+---
+
+# loading libraries
+
+```{r}
+library(scDblFinder)
+library(SingleCellExperiment)
+library(Seurat) #Seurat v5
+library(patchwork)
+library(here)
+library(ggplot2)
+library(clustree)
+library(ggrepel)
+library(tidyseurat)
+library(RColorBrewer)
+library(ggpmisc)
+library(ggspectra)
+library(presto)
+library(BiocParallel)
+library(sceasy)
+library(scuttle)
+library(tidyverse)
+library(cluster)
+library(pheatmap)
+library(scater)
+library(paletteer)   # color palettes
+library(glmGamPoi)
+library(biomaRt)
+library(phateR)
+library(SCISSORS)
+library(dynamicTreeCut)
+library(scuttle)
+library(tidyverse)
+library(SoupX)
+library(paletteer)
+library(robustbase)
+```
+
+This saves today's date for later
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+```{r}
+cercariae <- readRDS(file = "/Users/ta13/R_git/final_cercariae/cercariae_26PC.rds")
+```
+
+```{r}
+cercariae <- RenameIdents(object = cercariae, 
+                               "0" = "Neuron 1",
+                          "1" = "Muscle 1",
+                          "2" = "Ambiguous",
+                          "3" = "Muscle 1",
+                          "4" = "Muscle 2",
+                          "5" = "Muscle 3",
+                          "6" = "Tegument 1",
+                          "7" = "Parenchyma",
+                          "8" = "Neuron 2",
+                          "9" = "Protonephridia",
+                          "10" = "Neuron 3",
+                          "11" = "Muscle 3",
+                          "12" = "Cerc-specific 1",
+                          "13" = "Stem",
+                          "14" = "Muscle 5",
+                          "15" = "Cerc-specific 2",
+                          "16" = "Neuron 4",
+                          "17" = "Oesophageal",
+                          "18" = "Cerc-specific 3",
+                          "19" = "Ciliary-plate-like",
+                          "20" = "Muscle 4",
+                          "21" = "Neuron 5",
+                          "22" = "Neuron 6",
+                          "23" = "Tegument 2",
+                          "24" = "Intestinal",
+                          "25" = "Neuron 7")
+cercariae$merged_ID <- cercariae@active.ident
+```
+
+```{r}
+DimPlot(cercariae, reduction = "umap", group.by = "plex", shuffle = TRUE) #visulaises the UMAP
+ggsave("metadata_UMAPs/cercariae_26PC_0.6res_cerc_plex_SCT.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "id", shuffle = TRUE) #visulaises the UMAP
+ggsave("metadata_UMAPs/cercariae_26PC_0.6res_cerc_id_SCT.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "sex", shuffle = TRUE) #visulaises the UMAP
+ggsave("metadata_UMAPs/cercariae_26PC_0.6res_cerc_sex_SCT.pdf")
+
+DimPlot(cercariae, reduction = "umap", group.by = "batch", shuffle = TRUE) #visulaises the UMAP
+ggsave("metadata_UMAPs/cercariae_26PC_0.6res_cerc_batch_SCT.pdf")
+
+FeaturePlot(cercariae, features="percent.mt", label=TRUE)
+ggsave("metadata_UMAPs/cercariae_26PC_0.6res_cerc_mt_SCT.pdf")
+
+FeaturePlot(cercariae, features="nCount_RNA", label=TRUE)
+ggsave("metadata_UMAPs/cercariae_26PC_0.6res_cerc_UMIs_SCT.pdf")
+
+FeaturePlot(cercariae, features="nFeature_RNA", label=TRUE)
+ggsave("metadata_UMAPs/cercariae_26PC_0.6res_cerc_genes_SCT.pdf")
+```
+
