@@ -1,0 +1,171 @@
+---
+title: "easy_check_cercariae"
+author: "T Attenborough"
+date: "2024-10-28"
+output: html_document
+---
+
+In this document we are going to import the pre-processed and filtered cercariae object, label the clusters, and visualise any genes of interest in a UMAP.
+
+The first step is to install the packages we are going to need for this script. Run the two below chunks to install the packages you'll need. You only need to install the packages once. This might take a few minutes as the libraries can be large. 
+
+The first chunk sets up a function to check if packages are installed, install them if not and load them. The second chunk takes a list of the packages we'll need, and runs the function on them. After these two chunks, you should have loaded all the libraries you'll need.
+
+```{r}
+# function to check install and load packages
+load_library <- function(pkg) {
+  # check if package is installed
+  new_package <- pkg[!(pkg %in% installed.packages()[, "Package"])]
+  
+  # install any new packages
+  if (length(new_package)) 
+    install.packages(new_package, dependencies = TRUE, Ncpus = 6)
+  
+  # sapply to loop through and load packages
+  invisible(sapply(pkg, library, character.only = TRUE))
+  
+  # give message confirming load
+  message("The following packages are now loaded")
+  print(names(sessionInfo()$otherPkgs))
+}
+```
+
+Now, load the packages that you'll use in the session. Run this chunk each time you open R and and want to use this script.
+```{r}
+packages <- c('tidyverse', 'Seurat', 'RColorBrewer', 'patchwork')
+load_library(packages)
+```
+
+This saves today's date for later
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+Now, load in the data. This is a pre-filtered R object containing the cercariae data. The following steps have already been taken:
+-doublets identified and removed
+-filtering for low UMI and genes/cell
+-filtering for high mito %
+-normalisation/scaling/variable features detection/PCA have been run
+-clustering identified 
+-clusters labelled
+
+The 8 samples: four male and four female, and two sorted and two unsorted of each, have been combined: no adjustments have been made for batch effect as the the effect is small.
+
+Run this chunk to import the data. The URL specifies where to find the data file, change it to reflect the path to the data on your computer. If the file isn't in the path you supply, R won't be able to find it. If it's in your working directory (i.e. where this script is and where you are working), then you can simply provide the file name.
+
+If you've put the downloaded file in your working directory, you can simply use the chunk below to import:
+*Tip: open speech marks, and press tab to open up a file explorer within RStudio*
+```{r}
+cercariae <- readRDS(file = "cercariae_26PC.rds")
+```
+
+Tip: if your file is somewhere other than your working directory, supply the path like this (remove the hash symbol and type in your own path if you want to use this chunk)
+```{r}
+#cercariae <- readRDS(file = "/Users/ta13/R_git/final_cercariae/cercariae_26PC.rds")
+```
+
+This object has two assay 'layers'
+- "RNA" holds the original count data, and has been normalised. Use this for dotplots, vlnplots etc.
+- "SCT" holds the data and has been normalised using a different method.
+
+We are currently using 26PCs and 0.6 resolution, and these are the current labels. You can edit before you run this chunk. Run this to add the current 26PCs and 0.6res annotation.
+
+If we've changed the labels, feel free to edit them here before you run this code chunk!
+```{r}
+cercariae <- RenameIdents(object = cercariae, 
+                               "0" = "Neuron 1",
+                          "1" = "Muscle 1",
+                          "2" = "Ambiguous",
+                          "3" = "Muscle 1",
+                          "4" = "Muscle 2",
+                          "5" = "Muscle 3",
+                          "6" = "Tegument 1",
+                          "7" = "Parenchyma",
+                          "8" = "Neuron 2",
+                          "9" = "Protonephridia",
+                          "10" = "Neuron 3",
+                          "11" = "Muscle 3",
+                          "12" = "Cerc-specific 1",
+                          "13" = "Stem",
+                          "14" = "Muscle 5",
+                          "15" = "Cerc-specific 2",
+                          "16" = "Neuron 4",
+                          "17" = "Oesophageal",
+                          "18" = "Cerc-specific 3",
+                          "19" = "Ciliary-plate-like",
+                          "20" = "Muscle 4",
+                          "21" = "Neuron 5",
+                          "22" = "Neuron 6",
+                          "23" = "Tegument 2",
+                          "24" = "Intestinal",
+                          "25" = "Neuron 7")
+cercariae$merged_ID <- cercariae@active.ident
+```
+
+Here's the UMAP, so we can see the clustering and the labels.
+```{r}
+DimPlot(cercariae, reduction = "umap", label = TRUE, repel = TRUE)
+```
+
+We might want to make some changes, e.g. from the default colours, change the labelling, or remove the legend so we can see the plot more easily. This chunk of code gives changes labelling style. 
+```{r}
+new_pal <- c("#FAB3A9", "#82C09A", "#A2999E", "#1B9AAA", "#006C67", "#6761A8", "#81523F", "#611959", "#F19143", "#B7245C", "#232ED1", "#F26430", "#6a994e", "#0C6291", "#FDD8DE", "#FDE74C", "#C1E0F7", "#3D3B30", "#BFD7B5", "#990D35", "#DB324D", "#A7ACD9", "#FFC914", "#e56b6f")
+
+scales::show_col(new_pal)
+plot1 <- DimPlot(cercariae, reduction = "umap", label = FALSE, repel = TRUE, label.box = FALSE) + NoLegend() +scale_color_manual(values = new_pal)
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75)
+#ggsave(paste("cercariae_umap_fancylabels_",st, ".pdf", sep = ""), width = 25, height = 15, units = c('cm'))
+```
+
+If you would like to save this figure, remove the hash symbol in front of the word ggsave. This saves the file with today's date. You can edit the title by changing what's between the "", and you can alter the height and width of the pdf.
+
+To look at expression of a gene, we are going to switch to the RNA assay.
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+```
+
+Now we can look at gene expression in these data by gene. The example below shows you ago 2-1. As above, remove the hash symbol in front of the word ggsave and run this chunk of code if you want to save the plot. If you want to look at a different gene, simply type the gene ID where "Smp-179320" currently sits. Remember to use - rather than _ !
+```{r}
+FeaturePlot(cercariae, features = "Smp-179320")
+#ggsave(paste("cercariae-Smp-179320-",st, ".pdf", sep = ""), width = 25, height = 15, units = c('cm'))
+```
+
+We can also look at the metadata, for example here looking at "sex", which shows which cells come from which sex You can substitute any metadata column here for plotting. Some metadata is continuous though, e.g percent.mt, so doesn't suit this kind of visualisation.
+
+```{r}
+DimPlot(cercariae, reduction = "umap", group.by = "sex", repel = TRUE, shuffle = TRUE)
+#ggsave(paste("cercariae-sex-",st, ".pdf", sep = ""), width = 25, height = 15, units = c('cm'))
+```
+
+```{r}
+DimPlot(cercariae, reduction = "umap", group.by = "batch", repel = TRUE, shuffle = TRUE)
+#ggsave(paste("cercariae-batch-",st, ".pdf", sep = ""), width = 25, height = 15, units = c('cm'))
+```
+
+If you're not sure which metadata are available, or you want a summary of metadata in each category, here's an easy way to check. Anything that comes after the R object name and a dollar sign is a metadata value so you can look at it in a table as below, or in a UMAP as above.
+```{r}
+table(cercariae$sex)
+table(cercariae$batch)
+table(cercariae$plex)
+```
+
+If you want to look at a continuous metadata variable such as mito % (or UMI/gene count per cell), here's how you do that.
+```{r}
+FeaturePlot(cercariae, features="percent.mt", label=TRUE)
+#ggsave(paste("cercariae-mt-perc-",st, ".pdf", sep = ""), width = 25, height = 15, units = c('cm'))
+```
+
+We can also look at gene expression using violin plots. Here, we are looking at the genes used for ISH in the sporocysts. 
+```{r}
+hcr.plot <- VlnPlot(cercariae, features = c("Smp-085540", "Smp-163710", "Smp-073270", "Smp-318890", "Smp-086860") )
+hcr.plot
+#ggsave(paste("cercariae-hcr-genes-vlnplot-",st, ".pdf", sep = ""), width = 65, height = 35, units = c('cm'))
+```
+
+If you would like to look at the expression of two genes at the same time, and whether they are expressed in the same cells, you can use the coexpression function shown here. You can replace these two example genes with any genes of interest. Just remember to use - and not _ in the Smp ID.
+```{r}
+coexpression.plot <-FeaturePlot(cercariae, features = c("Smp-179320", "Smp-086860"), blend = TRUE)
+coexpression.plot
+#ggsave(paste("cercariae-coexpressed-Smp-179320-Smp-086860-",st, ".pdf", sep = ""), width = 45, height = 25, units = c('cm'))
+```
