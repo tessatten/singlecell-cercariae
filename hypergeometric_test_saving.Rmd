@@ -1,0 +1,842 @@
+---
+title: "hypergeometric_test"
+output: html_document
+date: "2026-06-22"
+---
+
+```{r}
+library(myTAI)
+library(Seurat) #Seurat v5
+library(tidyverse)
+library(patchwork)
+library(pheatmap)
+library(RColorBrewer)
+```
+
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+```{r}
+markers <- read.csv("/Users/teresa.attenborough/r_projects/final_cercariae/Supplementary Tables - S2 Marker gene list_cluster_correct.csv", header=TRUE, stringsAsFactors=FALSE)
+
+table(markers$Cluster)
+```
+
+The hypergeometric test (phyper) asks: are marker genes of cluster X enriched in phylostratum Y compared to what you'd expect by chance given the background?
+
+
+```{r}
+library(dplyr)
+
+# Assume you have:
+# markers: data frame with columns 'gene' and 'cluster'
+# phylomap: named vector where names are gene IDs and values are phylostratum assignments
+# all_expressed_genes: character vector of all genes in your dataset
+markers <- read.csv("/Users/teresa.attenborough/r_projects/final_cercariae/Supplementary Tables - S2 Marker gene list_cluster_correct.csv", header=TRUE, stringsAsFactors=FALSE)
+markers <- rename(markers, cluster = Cluster)
+markers <- rename(markers, gene = Gene.ID)
+
+markers <- markers %>%
+  select(cluster, gene)
+
+str(markers)
+
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+phylostrata$GeneID <- gsub('\\-', '_', phylostrata$GeneID)
+phylomap <- phylostrata %>%
+  pull(name_PS, GeneID)
+
+head(phylomap)
+
+all_expressed_genes <- rownames(x = cercariae)
+all_expressed_genes <- gsub('\\-', '_', all_expressed_genes)
+is.vector(all_expressed_genes)
+head(all_expressed_genes)
+
+phylostrata <- sort(unique(phylomap))
+phylostrata <- c("cellular organisms", "Eukaryota", "Opisthokonta", "Metazoa", "Eumetazoa", "Bilateria", "Protostomia", "Spiralia", "Lophotrochozoa", "Platyhelminthes", "Digenea", "Schistosomatidae", "Schistosoma", "Schistosoma mansoni")
+clusters <- unique(markers$cluster)
+
+# Background counts per phylostratum
+bg_total <- length(all_expressed_genes)
+bg_per_ps <- table(phylomap[all_expressed_genes])
+table(phylomap[all_expressed_genes])
+
+sum(bg_per_ps)
+
+results <- expand.grid(cluster = clusters, phylostratum = phylostrata)
+results$neglog10p <- NA
+
+for (i in seq_len(nrow(results))) {
+  cl <- results$cluster[i]
+  ps <- results$phylostratum[i]
+  
+  # Marker genes for this cluster that are in the phylomap
+  cl_markers <- markers$gene[markers$cluster == cl]
+  cl_markers <- cl_markers[cl_markers %in% names(phylomap)]
+  
+  k <- sum(phylomap[cl_markers] == ps)   # marker genes in this PS
+  n <- length(cl_markers)                 # total marker genes for cluster
+  K <- as.integer(bg_per_ps[as.character(ps)])  # background genes in this PS
+  N <- bg_total                           # total background genes
+  
+  # phyper: P(X >= k) = lower.tail = FALSE gives P(X > k), so use k-1
+  pval <- phyper(k - 1, K, N - K, n, lower.tail = FALSE)
+  results$neglog10p[i] <- -log10(pval)
+}
+```
+
+
+
+```{r}
+library(ggplot2)
+library(tidyr)
+
+ggplot(results, aes(x = factor(phylostratum), y = cluster, fill = neglog10p)) +
+  geom_tile() +
+  scale_fill_gradient(low = "white", high = "darkblue", name = "-log10(p)") +
+  labs(x = "Phylostratum", y = "Cell type") +
+  theme_minimal()
+```
+
+```{r}
+mat <- results |>
+  tidyr::pivot_wider(names_from = phylostratum, values_from = neglog10p) |>
+  tibble::column_to_rownames("cluster") |>
+  as.matrix()
+
+pheatmap::pheatmap(mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(c("white", "darkblue"))(100)
+)
+ggsave("myTAI_cerc/myTAI_enrichment_allgenes_cerc.pdf")
+```
+
+```{r}
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(
+  mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100)
+)
+
+dev.off()
+```
+
+```{r}
+
+hist(mat, breaks = 50)
+quantile(mat, probs = c(0.5, 0.75, 0.9, 0.95, 0.99), na.rm = TRUE)
+
+
+
+cap <- 10  # adjust this to whatever suits your data
+
+breaks <- seq(0, cap, length.out = 101)
+
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc_capped10.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100),
+  breaks = breaks
+)
+
+dev.off()
+```
+
+Go again, bbut filter markers
+
+```{r}
+
+markers <- read.csv("/Users/teresa.attenborough/r_projects/final_cercariae/Supplementary Tables - S2 Marker gene list_cluster_correct.csv", header=TRUE, stringsAsFactors=FALSE)
+markers <- rename(markers, cluster = Cluster)
+markers <- rename(markers, gene = Gene.ID)
+
+
+
+str(markers)
+
+markers <- markers %>%
+  group_by(cluster) %>%
+  slice_max(order_by = myAUC, n = 100, with_ties = FALSE) %>%
+  ungroup()
+
+markers <- markers %>%
+  select(cluster, gene)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+phylostrata$GeneID <- gsub('\\-', '_', phylostrata$GeneID)
+phylomap <- phylostrata %>%
+  pull(name_PS, GeneID)
+
+head(phylomap)
+
+all_expressed_genes <- rownames(x = cercariae)
+all_expressed_genes <- gsub('\\-', '_', all_expressed_genes)
+is.vector(all_expressed_genes)
+head(all_expressed_genes)
+
+phylostrata <- sort(unique(phylomap))
+phylostrata <- c("cellular organisms", "Eukaryota", "Opisthokonta", "Metazoa", "Eumetazoa", "Bilateria", "Protostomia", "Spiralia", "Lophotrochozoa", "Platyhelminthes", "Digenea", "Schistosomatidae", "Schistosoma", "Schistosoma mansoni")
+clusters <- unique(markers$cluster)
+
+# Background counts per phylostratum
+bg_total <- length(all_expressed_genes)
+bg_per_ps <- table(phylomap[all_expressed_genes])
+table(phylomap[all_expressed_genes])
+
+sum(bg_per_ps)
+
+results <- expand.grid(cluster = clusters, phylostratum = phylostrata)
+results$neglog10p <- NA
+
+for (i in seq_len(nrow(results))) {
+  cl <- results$cluster[i]
+  ps <- results$phylostratum[i]
+  
+  # Marker genes for this cluster that are in the phylomap
+  cl_markers <- markers$gene[markers$cluster == cl]
+  cl_markers <- cl_markers[cl_markers %in% names(phylomap)]
+  
+  k <- sum(phylomap[cl_markers] == ps)   # marker genes in this PS
+  n <- length(cl_markers)                 # total marker genes for cluster
+  K <- as.integer(bg_per_ps[as.character(ps)])  # background genes in this PS
+  N <- bg_total                           # total background genes
+  
+  # phyper: P(X >= k) = lower.tail = FALSE gives P(X > k), so use k-1
+  pval <- phyper(k - 1, K, N - K, n, lower.tail = FALSE)
+  results$neglog10p[i] <- -log10(pval)
+}
+
+mat <- results |>
+  tidyr::pivot_wider(names_from = phylostratum, values_from = neglog10p) |>
+  tibble::column_to_rownames("cluster") |>
+  as.matrix()
+
+pheatmap::pheatmap(
+  mat_cap,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(
+    c("white", "lightblue", "blue", "darkblue")
+  )(100)
+)
+
+
+pheatmap::pheatmap(
+  mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(
+    c("white", "lightblue", "blue", "darkblue")
+  )(100)
+)
+
+
+
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc_top100perclust.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(
+  mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100)
+)
+
+dev.off()
+```
+
+
+```{r}
+hist(mat, breaks = 50)
+quantile(mat, probs = c(0.5, 0.75, 0.9, 0.95, 0.99), na.rm = TRUE)
+```
+
+```{r}
+cap <- 5  # adjust this to whatever suits your data
+
+breaks <- seq(0, cap, length.out = 101)
+
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc_top100perclust_cap5.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100),
+  breaks = breaks
+)
+
+dev.off()
+```
+
+Go again, bbut filter markers
+
+```{r}
+
+markers <- read.csv("/Users/teresa.attenborough/r_projects/final_cercariae/Supplementary Tables - S2 Marker gene list_cluster_correct.csv", header=TRUE, stringsAsFactors=FALSE)
+markers <- rename(markers, cluster = Cluster)
+markers <- rename(markers, gene = Gene.ID)
+
+
+
+str(markers)
+
+markers <- markers %>%
+  group_by(cluster) %>%
+  slice_max(order_by = myAUC, n = 200, with_ties = FALSE) %>%
+  ungroup()
+
+markers <- markers %>%
+  select(cluster, gene)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+phylostrata$GeneID <- gsub('\\-', '_', phylostrata$GeneID)
+phylomap <- phylostrata %>%
+  pull(name_PS, GeneID)
+
+head(phylomap)
+
+all_expressed_genes <- rownames(x = cercariae)
+all_expressed_genes <- gsub('\\-', '_', all_expressed_genes)
+is.vector(all_expressed_genes)
+head(all_expressed_genes)
+
+phylostrata <- sort(unique(phylomap))
+phylostrata <- c("cellular organisms", "Eukaryota", "Opisthokonta", "Metazoa", "Eumetazoa", "Bilateria", "Protostomia", "Spiralia", "Lophotrochozoa", "Platyhelminthes", "Digenea", "Schistosomatidae", "Schistosoma", "Schistosoma mansoni")
+clusters <- unique(markers$cluster)
+
+# Background counts per phylostratum
+bg_total <- length(all_expressed_genes)
+bg_per_ps <- table(phylomap[all_expressed_genes])
+table(phylomap[all_expressed_genes])
+
+sum(bg_per_ps)
+
+results <- expand.grid(cluster = clusters, phylostratum = phylostrata)
+results$neglog10p <- NA
+
+for (i in seq_len(nrow(results))) {
+  cl <- results$cluster[i]
+  ps <- results$phylostratum[i]
+  
+  # Marker genes for this cluster that are in the phylomap
+  cl_markers <- markers$gene[markers$cluster == cl]
+  cl_markers <- cl_markers[cl_markers %in% names(phylomap)]
+  
+  k <- sum(phylomap[cl_markers] == ps)   # marker genes in this PS
+  n <- length(cl_markers)                 # total marker genes for cluster
+  K <- as.integer(bg_per_ps[as.character(ps)])  # background genes in this PS
+  N <- bg_total                           # total background genes
+  
+  # phyper: P(X >= k) = lower.tail = FALSE gives P(X > k), so use k-1
+  pval <- phyper(k - 1, K, N - K, n, lower.tail = FALSE)
+  results$neglog10p[i] <- -log10(pval)
+}
+
+mat <- results |>
+  tidyr::pivot_wider(names_from = phylostratum, values_from = neglog10p) |>
+  tibble::column_to_rownames("cluster") |>
+  as.matrix()
+
+hist(mat, breaks = 50)
+quantile(mat, probs = c(0.5, 0.75, 0.9, 0.95, 0.99), na.rm = TRUE)
+
+
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc_top200perclust.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100)
+)
+
+dev.off()
+
+cap <- 5  # adjust this to whatever suits your data
+
+breaks <- seq(0, cap, length.out = 101)
+
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc_top200perclust_cap5.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100),
+  breaks = breaks
+)
+
+dev.off()
+```
+
+```{r}
+
+markers <- read.csv("/Users/teresa.attenborough/r_projects/final_cercariae/Supplementary Tables - S2 Marker gene list_cluster_correct.csv", header=TRUE, stringsAsFactors=FALSE)
+markers <- rename(markers, cluster = Cluster)
+markers <- rename(markers, gene = Gene.ID)
+
+
+
+str(markers)
+
+markers <- markers %>%
+  group_by(cluster) %>%
+  slice_max(order_by = myAUC, n = 50, with_ties = FALSE) %>%
+  ungroup()
+
+markers <- markers %>%
+  select(cluster, gene)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+phylostrata$GeneID <- gsub('\\-', '_', phylostrata$GeneID)
+phylomap <- phylostrata %>%
+  pull(name_PS, GeneID)
+
+head(phylomap)
+
+all_expressed_genes <- rownames(x = cercariae)
+all_expressed_genes <- gsub('\\-', '_', all_expressed_genes)
+is.vector(all_expressed_genes)
+head(all_expressed_genes)
+
+phylostrata <- sort(unique(phylomap))
+phylostrata <- c("cellular organisms", "Eukaryota", "Opisthokonta", "Metazoa", "Eumetazoa", "Bilateria", "Protostomia", "Spiralia", "Lophotrochozoa", "Platyhelminthes", "Digenea", "Schistosomatidae", "Schistosoma", "Schistosoma mansoni")
+clusters <- unique(markers$cluster)
+
+# Background counts per phylostratum
+bg_total <- length(all_expressed_genes)
+bg_per_ps <- table(phylomap[all_expressed_genes])
+table(phylomap[all_expressed_genes])
+
+sum(bg_per_ps)
+
+results <- expand.grid(cluster = clusters, phylostratum = phylostrata)
+results$neglog10p <- NA
+
+for (i in seq_len(nrow(results))) {
+  cl <- results$cluster[i]
+  ps <- results$phylostratum[i]
+  
+  # Marker genes for this cluster that are in the phylomap
+  cl_markers <- markers$gene[markers$cluster == cl]
+  cl_markers <- cl_markers[cl_markers %in% names(phylomap)]
+  
+  k <- sum(phylomap[cl_markers] == ps)   # marker genes in this PS
+  n <- length(cl_markers)                 # total marker genes for cluster
+  K <- as.integer(bg_per_ps[as.character(ps)])  # background genes in this PS
+  N <- bg_total                           # total background genes
+  
+  # phyper: P(X >= k) = lower.tail = FALSE gives P(X > k), so use k-1
+  pval <- phyper(k - 1, K, N - K, n, lower.tail = FALSE)
+  results$neglog10p[i] <- -log10(pval)
+}
+
+mat <- results |>
+  tidyr::pivot_wider(names_from = phylostratum, values_from = neglog10p) |>
+  tibble::column_to_rownames("cluster") |>
+  as.matrix()
+
+hist(mat, breaks = 50)
+quantile(mat, probs = c(0.5, 0.75, 0.9, 0.95, 0.99), na.rm = TRUE)
+
+
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc_top50perclust.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100)
+)
+
+dev.off()
+
+cap <- 5  # adjust this to whatever suits your data
+
+breaks <- seq(0, cap, length.out = 101)
+
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc_top50perclust_cap5.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100),
+  breaks = breaks
+)
+
+dev.off()
+```
+
+```{r}
+
+markers <- read.csv("/Users/teresa.attenborough/r_projects/final_cercariae/Supplementary Tables - S2 Marker gene list_cluster_correct.csv", header=TRUE, stringsAsFactors=FALSE)
+markers <- rename(markers, cluster = Cluster)
+markers <- rename(markers, gene = Gene.ID)
+
+
+
+str(markers)
+
+markers <- markers %>%
+  group_by(cluster) %>%
+  slice_max(order_by = myAUC, n = 300, with_ties = FALSE) %>%
+  ungroup()
+
+markers <- markers %>%
+  select(cluster, gene)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+phylostrata$GeneID <- gsub('\\-', '_', phylostrata$GeneID)
+phylomap <- phylostrata %>%
+  pull(name_PS, GeneID)
+
+head(phylomap)
+
+all_expressed_genes <- rownames(x = cercariae)
+all_expressed_genes <- gsub('\\-', '_', all_expressed_genes)
+is.vector(all_expressed_genes)
+head(all_expressed_genes)
+
+phylostrata <- sort(unique(phylomap))
+phylostrata <- c("cellular organisms", "Eukaryota", "Opisthokonta", "Metazoa", "Eumetazoa", "Bilateria", "Protostomia", "Spiralia", "Lophotrochozoa", "Platyhelminthes", "Digenea", "Schistosomatidae", "Schistosoma", "Schistosoma mansoni")
+clusters <- unique(markers$cluster)
+
+# Background counts per phylostratum
+bg_total <- length(all_expressed_genes)
+bg_per_ps <- table(phylomap[all_expressed_genes])
+table(phylomap[all_expressed_genes])
+
+sum(bg_per_ps)
+
+results <- expand.grid(cluster = clusters, phylostratum = phylostrata)
+results$neglog10p <- NA
+
+for (i in seq_len(nrow(results))) {
+  cl <- results$cluster[i]
+  ps <- results$phylostratum[i]
+  
+  # Marker genes for this cluster that are in the phylomap
+  cl_markers <- markers$gene[markers$cluster == cl]
+  cl_markers <- cl_markers[cl_markers %in% names(phylomap)]
+  
+  k <- sum(phylomap[cl_markers] == ps)   # marker genes in this PS
+  n <- length(cl_markers)                 # total marker genes for cluster
+  K <- as.integer(bg_per_ps[as.character(ps)])  # background genes in this PS
+  N <- bg_total                           # total background genes
+  
+  # phyper: P(X >= k) = lower.tail = FALSE gives P(X > k), so use k-1
+  pval <- phyper(k - 1, K, N - K, n, lower.tail = FALSE)
+  results$neglog10p[i] <- -log10(pval)
+}
+
+mat <- results |>
+  tidyr::pivot_wider(names_from = phylostratum, values_from = neglog10p) |>
+  tibble::column_to_rownames("cluster") |>
+  as.matrix()
+
+hist(mat, breaks = 50)
+quantile(mat, probs = c(0.5, 0.75, 0.9, 0.95, 0.99), na.rm = TRUE)
+
+
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc_top300perclust.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100)
+)
+
+dev.off()
+
+cap <- 10  # adjust this to whatever suits your data
+
+breaks <- seq(0, cap, length.out = 101)
+
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc_top300perclust_cap10.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100),
+  breaks = breaks
+)
+
+dev.off()
+```
+
+```{r}
+
+markers <- read.csv("/Users/teresa.attenborough/r_projects/final_cercariae/Supplementary Tables - S2 Marker gene list_cluster_correct.csv", header=TRUE, stringsAsFactors=FALSE)
+markers <- rename(markers, cluster = Cluster)
+markers <- rename(markers, gene = Gene.ID)
+
+
+
+str(markers)
+
+markers <- markers %>%
+  group_by(cluster) %>%
+  slice_max(order_by = myAUC, n = 20, with_ties = FALSE) %>%
+  ungroup()
+
+markers <- markers %>%
+  select(cluster, gene)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+phylostrata$GeneID <- gsub('\\-', '_', phylostrata$GeneID)
+phylomap <- phylostrata %>%
+  pull(name_PS, GeneID)
+
+head(phylomap)
+
+all_expressed_genes <- rownames(x = cercariae)
+all_expressed_genes <- gsub('\\-', '_', all_expressed_genes)
+is.vector(all_expressed_genes)
+head(all_expressed_genes)
+
+phylostrata <- sort(unique(phylomap))
+phylostrata <- c("cellular organisms", "Eukaryota", "Opisthokonta", "Metazoa", "Eumetazoa", "Bilateria", "Protostomia", "Spiralia", "Lophotrochozoa", "Platyhelminthes", "Digenea", "Schistosomatidae", "Schistosoma", "Schistosoma mansoni")
+clusters <- unique(markers$cluster)
+
+# Background counts per phylostratum
+bg_total <- length(all_expressed_genes)
+bg_per_ps <- table(phylomap[all_expressed_genes])
+table(phylomap[all_expressed_genes])
+
+sum(bg_per_ps)
+
+results <- expand.grid(cluster = clusters, phylostratum = phylostrata)
+results$neglog10p <- NA
+
+for (i in seq_len(nrow(results))) {
+  cl <- results$cluster[i]
+  ps <- results$phylostratum[i]
+  
+  # Marker genes for this cluster that are in the phylomap
+  cl_markers <- markers$gene[markers$cluster == cl]
+  cl_markers <- cl_markers[cl_markers %in% names(phylomap)]
+  
+  k <- sum(phylomap[cl_markers] == ps)   # marker genes in this PS
+  n <- length(cl_markers)                 # total marker genes for cluster
+  K <- as.integer(bg_per_ps[as.character(ps)])  # background genes in this PS
+  N <- bg_total                           # total background genes
+  
+  # phyper: P(X >= k) = lower.tail = FALSE gives P(X > k), so use k-1
+  pval <- phyper(k - 1, K, N - K, n, lower.tail = FALSE)
+  results$neglog10p[i] <- -log10(pval)
+}
+
+mat <- results |>
+  tidyr::pivot_wider(names_from = phylostratum, values_from = neglog10p) |>
+  tibble::column_to_rownames("cluster") |>
+  as.matrix()
+
+hist(mat, breaks = 50)
+quantile(mat, probs = c(0.5, 0.75, 0.9, 0.95, 0.99), na.rm = TRUE)
+
+
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc_top20perclust.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100)
+)
+
+dev.off()
+
+cap <- 3.5  # adjust this to whatever suits your data
+
+breaks <- seq(0, cap, length.out = 101)
+
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc_top20perclust_cap3.5.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100),
+  breaks = breaks
+)
+
+dev.off()
+```
+
+```{r}
+
+markers <- read.csv("/Users/teresa.attenborough/r_projects/final_cercariae/Supplementary Tables - S2 Marker gene list_cluster_correct.csv", header=TRUE, stringsAsFactors=FALSE)
+markers <- rename(markers, cluster = Cluster)
+markers <- rename(markers, gene = Gene.ID)
+
+markers <- markers %>%
+  subset(pct.2 <= 0.2)
+
+markers <- markers %>%
+  subset(pct.1 >= 0.5)
+
+markers <- markers %>%
+  subset(avg_log2FC >= 0.6)
+
+str(markers)
+
+markers <- markers %>%
+  group_by(cluster) %>%
+  slice_max(order_by = myAUC, n = 15, with_ties = FALSE) %>%
+  ungroup()
+
+markers <- markers %>%
+  select(cluster, gene)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+phylostrata$GeneID <- gsub('\\-', '_', phylostrata$GeneID)
+phylomap <- phylostrata %>%
+  pull(name_PS, GeneID)
+
+head(phylomap)
+
+all_expressed_genes <- rownames(x = cercariae)
+all_expressed_genes <- gsub('\\-', '_', all_expressed_genes)
+is.vector(all_expressed_genes)
+head(all_expressed_genes)
+
+phylostrata <- sort(unique(phylomap))
+phylostrata <- c("cellular organisms", "Eukaryota", "Opisthokonta", "Metazoa", "Eumetazoa", "Bilateria", "Protostomia", "Spiralia", "Lophotrochozoa", "Platyhelminthes", "Digenea", "Schistosomatidae", "Schistosoma", "Schistosoma mansoni")
+clusters <- unique(markers$cluster)
+
+# Background counts per phylostratum
+bg_total <- length(all_expressed_genes)
+bg_per_ps <- table(phylomap[all_expressed_genes])
+table(phylomap[all_expressed_genes])
+
+sum(bg_per_ps)
+
+results <- expand.grid(cluster = clusters, phylostratum = phylostrata)
+results$neglog10p <- NA
+
+for (i in seq_len(nrow(results))) {
+  cl <- results$cluster[i]
+  ps <- results$phylostratum[i]
+  
+  # Marker genes for this cluster that are in the phylomap
+  cl_markers <- markers$gene[markers$cluster == cl]
+  cl_markers <- cl_markers[cl_markers %in% names(phylomap)]
+  
+  k <- sum(phylomap[cl_markers] == ps)   # marker genes in this PS
+  n <- length(cl_markers)                 # total marker genes for cluster
+  K <- as.integer(bg_per_ps[as.character(ps)])  # background genes in this PS
+  N <- bg_total                           # total background genes
+  
+  # phyper: P(X >= k) = lower.tail = FALSE gives P(X > k), so use k-1
+  pval <- phyper(k - 1, K, N - K, n, lower.tail = FALSE)
+  results$neglog10p[i] <- -log10(pval)
+}
+
+mat <- results |>
+  tidyr::pivot_wider(names_from = phylostratum, values_from = neglog10p) |>
+  tibble::column_to_rownames("cluster") |>
+  as.matrix()
+
+hist(mat, breaks = 50)
+quantile(mat, probs = c(0.5, 0.75, 0.9, 0.95, 0.99), na.rm = TRUE)
+
+
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc_extrafiltering.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100)
+)
+
+dev.off()
+
+cap <- 2  # adjust this to whatever suits your data
+
+breaks <- seq(0, cap, length.out = 101)
+
+pdf("myTAI_cerc/myTAI_enrichment_allgenes_cerc_extrafiltering_cap2.pdf",
+    width = 8,
+    height = 6)
+
+pheatmap::pheatmap(mat,
+  cluster_rows = FALSE,
+  cluster_cols = FALSE,
+  color = colorRampPalette(brewer.pal(11, "PRGn"))(100),
+  breaks = breaks
+)
+
+dev.off()
+```
