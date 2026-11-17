@@ -1,0 +1,749 @@
+---
+title: "import_QC_somules"
+author: "T Attenborough"
+date: "2024-02-21"
+output: html_document
+---
+
+```{r}
+library(scDblFinder)
+library(SingleCellExperiment)
+library(Seurat) #Seurat v5
+library(patchwork)
+library(here)
+library(ggplot2)
+library(clustree)
+library(ggrepel)
+library(tidyseurat)
+library(RColorBrewer)
+library(ggpmisc)
+library(ggspectra)
+library(presto)
+library(BiocParallel)
+library(sceasy)
+library(scuttle)
+library(tidyverse)
+library(SoupX)
+library(scater)
+library(robustbase)
+```
+
+
+First, I am going to have a summary look at the data without removing any cells - to start with.
+
+This saves today's date for later
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+```{r}
+out_dir <- "/Users/ta13/R_git/final_somules/basic_all_cells/"
+```
+
+This is where I'll store the saved R obj
+```{r}
+#somules <- readRDS(file = "/Users/ta13/R_git/final_somules/somules_allcells.rds")
+```
+
+First, import all the sample files - mapped to v10 with cellranger v7
+```{r}
+Som.data <- Read10X(here(c('/Users/ta13/v10_cerc_som/Plex9/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex10/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex11/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex12/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex13/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex14/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex15/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex16/filtered_feature_bc_matrix/')))
+```
+
+Import into a Seurat object, removing any genes which don't appear in at least 3 cells, and any cells which express less than 50 genes.
+```{r}
+somules <- CreateSeuratObject(counts = Som.data, project = "Som.data", min.cells = 3, min.features = 50)
+
+dim(somules) #shows number of genes and number of cells
+```
+with 50 min
+9063 19857
+with 200 min
+9063 19856
+
+Once you have created the Seurat object, the count matrices and individual count matrices and objects are not needed anymore. It is a good idea to remove them and run garbage collect to free up some memory.
+```{r}
+# remove all objects that will not be used.
+rm(Som.data)
+
+# run garbage collect to free up memory
+gc()
+```
+
+Add metadata to the Seurat object
+```{r}
+#add metadata
+somules@meta.data$plex = ifelse(grepl("2_", rownames(somules@meta.data)), "sample10", ifelse(grepl("3_", rownames(somules@meta.data)), "sample11", ifelse(grepl("4_", rownames(somules@meta.data)), "sample12", ifelse(grepl("5_", rownames(somules@meta.data)), "sample13", ifelse(grepl("6_", rownames(somules@meta.data)), "sample14", ifelse(grepl("7_", rownames(somules@meta.data)), "sample15", ifelse(grepl("8_", rownames(somules@meta.data)), "sample16", "sample9")))))))
+table(somules$plex)
+
+#add metadata
+somules@meta.data$batch = ifelse(grepl("2_", rownames(somules@meta.data)), "sorted", ifelse(grepl("3_", rownames(somules@meta.data)), "unsorted", ifelse(grepl("4_", rownames(somules@meta.data)), "unsorted", ifelse(grepl("5_", rownames(somules@meta.data)), "sorted", ifelse(grepl("6_", rownames(somules@meta.data)), "sorted", ifelse(grepl("7_", rownames(somules@meta.data)), "unsorted", ifelse(grepl("8_", rownames(somules@meta.data)), "unsorted", "sorted")))))))
+table(somules$batch)
+
+#add metadata
+somules@meta.data$sex = ifelse(grepl("2_", rownames(somules@meta.data)), "male", ifelse(grepl("3_", rownames(somules@meta.data)), "male", ifelse(grepl("4_", rownames(somules@meta.data)), "male", ifelse(grepl("5_", rownames(somules@meta.data)), "female", ifelse(grepl("6_", rownames(somules@meta.data)), "female", ifelse(grepl("7_", rownames(somules@meta.data)), "female", ifelse(grepl("8_", rownames(somules@meta.data)), "female", "male")))))))
+table(somules$sex)
+
+#add metadata
+somules@meta.data$id = ifelse(grepl("2_", rownames(somules@meta.data)), "male_sorted", ifelse(grepl("3_", rownames(somules@meta.data)), "male_unsorted", ifelse(grepl("4_", rownames(somules@meta.data)), "male_unsorted", ifelse(grepl("5_", rownames(somules@meta.data)), "female_sorted", ifelse(grepl("6_", rownames(somules@meta.data)), "female_sorted", ifelse(grepl("7_", rownames(somules@meta.data)), "female_unsorted", ifelse(grepl("8_", rownames(somules@meta.data)), "female_unsorted", "male_sorted")))))))
+table(somules$id)
+
+#add metadata
+somules@meta.data$stage = ifelse(grepl("2_", rownames(somules@meta.data)), "somules", ifelse(grepl("3_", rownames(somules@meta.data)), "somules", ifelse(grepl("4_", rownames(somules@meta.data)), "somules", ifelse(grepl("5_", rownames(somules@meta.data)), "somules", ifelse(grepl("6_", rownames(somules@meta.data)), "somules", ifelse(grepl("7_", rownames(somules@meta.data)), "somules", ifelse(grepl("8_", rownames(somules@meta.data)), "somules", "somules")))))))
+table(somules$stage)
+
+table(somules$sex)
+```
+
+Now, doublet ID
+```{r}
+set.seed(123)
+
+
+assay_v3 <- CreateAssayObject(
+  counts = somules[["RNA"]]$counts
+)
+
+
+
+somules[["RNA"]] <- assay_v3
+
+somules.sce <- as.SingleCellExperiment(somules, assay = "RNA")
+somules.sce <- scDblFinder(somules.sce, samples=somules.sce$plex, BPPARAM=MulticoreParam(3))
+
+table(somules.sce$scDblFinder.class)
+```
+singlet doublet 
+  18533    1324 
+  
+  Let's calculate some more QC information while the data is in sce format
+```{r}
+mito.genes=grep("^Smp-9",rownames(x=somules),value=T)
+df <- perCellQCMetrics(somules.sce, subsets=list(Mito=mito.genes))
+somules.sce <- addPerCellQC(somules.sce, subsets=list(Mito=mito.genes))
+colnames(colData(somules.sce))
+```
+
+```{r}
+qc.mito <- isOutlier(df$subsets_Mito_percent, type="higher", nmads = 5)
+attr(qc.mito, "thresholds")
+```
+
+```{r}
+ribosomal_list <- read.csv("/Users/ta13/R_git/cerc_som_v10/v10_ribosomalgenes_2024-01-11.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+ribosomal_list$Gene.stable.ID <- gsub('\\_', '-', ribosomal_list$Gene.stable.ID) #replace dashes with underscores
+DefaultAssay(somules) <- "RNA"
+
+ribo.gene <- ribosomal_list[ribosomal_list$Gene.stable.ID %in% rownames(somules),]
+ribo.gene
+myRiboGenes <- c(ribo.gene$Gene.stable.ID)
+```
+
+```{r}
+ribo.gene <- ribosomal_list[ribosomal_list$Gene.stable.ID %in% rownames(somules),]
+ribo.gene
+
+myRiboGenes <- c(ribo.gene$Gene.stable.ID)
+
+somules.sce <- addPerCellQC(somules.sce, subsets=list(Ribo=myRiboGenes))
+df <- perCellQCMetrics(somules.sce, subsets=list(Ribo=myRiboGenes))
+```
+
+adaptive thresholds
+To obtain an adaptive threshold, we assume that most of the dataset consists of high-quality cells. We then identify cells that are outliers for the various QC metrics, based on the median absolute deviation (MAD) from the median value of each metric across all cells. Specifically, a value is considered an outlier if it is more than 3 MADs from the median in the “problematic” direction. This is loosely motivated by the fact that such a filter will retain 99% of non-outlier values that follow a normal distribution
+
+we identify cells with log-transformed library sizes that are more than 3 MADs below the median. A log-transformation is used to improve resolution at small values when type="lower". Specifically, it guarantees that the threshold is not a negative value, which would be meaningless for a non-negative metric. Furthermore, it is not uncommon for the distribution of library sizes to exhibit a heavy right tail; the log-transformation avoids inflation of the MAD in a manner that might compromise outlier detection on the left tail. (More generally, it makes the distribution seem more normal to justify the 99% rationale mentioned above.)
+
+
+```{r}
+qc.lib <- isOutlier(df$sum, log=TRUE, type="lower")
+```
+
+We do the same for the log-transformed number of expressed genes
+```{r}
+qc.nexprs <- isOutlier(df$detected, log=TRUE, type="lower")
+```
+
+```{r}
+attr(qc.lib, "thresholds")
+attr(qc.nexprs, "thresholds")
+```
+  lower   higher 
+150.8393      Inf 
+   lower   higher 
+167.1485      Inf 
+
+
+
+  lower    higher 
+     -Inf 0.3882965 
+     
+```{r}
+qc.ribo <- isOutlier(df$subsets_Ribo_percent, type="higher")
+attr(qc.ribo, "thresholds")
+```
+
+ lower   higher 
+    -Inf 20.89612 
+    
+    
+```{r}
+reasons <- quickPerCellQC(df, 
+    sub.fields=c("subsets_Mito_percent"))
+colSums(as.matrix(reasons))
+```
+
+low_lib_size            low_n_features high_subsets_Mito_percent 
+                        0                         1                      1474 
+                  discard 
+                     1475 
+                     
+                     
+
+```{r}
+stats <- cbind(log10(df$sum), log10(df$detected),
+    df$subsets_Mito_percent)
+outlying <- adjOutlyingness(stats, only.outlyingness = TRUE)
+multi.outlier <- isOutlier(outlying, type = "higher")
+summary(multi.outlier)
+```
+   Mode   FALSE    TRUE 
+logical   18591    1266 
+
+```{r}
+colData(somules.sce) <- cbind(colData(somules.sce), df)
+somules.sce$plex <- factor(somules.sce$plex)
+somules.sce$sex <- ifelse(grepl("female", somules.sce$sex),
+    "female", "male")
+somules.sce$discard <- reasons$discard
+
+gridExtra::grid.arrange(
+    plotColData(somules.sce, x="plex", y="sum", colour_by="discard",
+        other_fields="sex") + facet_wrap(~sex) + 
+        scale_y_log10() + ggtitle("Total count"),
+    plotColData(somules.sce, x="plex", y="detected", colour_by="discard", 
+        other_fields="sex") + facet_wrap(~sex) + 
+        scale_y_log10() + ggtitle("Detected features"),
+    plotColData(somules.sce, x="plex", y="subsets_Mito_percent", 
+        colour_by="discard", other_fields="sex") + 
+        facet_wrap(~sex) + ggtitle("Mito percent"),
+    ncol=1
+)
+ggsave("basic_all_cells/sceQC_somules.pdf", width = 20, height = 25, units = c('cm'))
+```
+
+```{r}
+somules.sce$mito_filt <- reasons$high_subsets_Mito_percent
+somules.sce$lib_filt <- reasons$low_lib_size
+somules.sce$gene_filt <- reasons$low_n_features
+somules.sce$three_filt <- reasons$discard
+```
+
+```{r}
+plotColData(somules.sce, x="plex", y="sum", colour_by="lib_filt",
+        other_fields="sex") + facet_wrap(~sex) + 
+        scale_y_log10() + ggtitle("Total count")
+ggsave("basic_all_cells/sceQC_libsize_somules.pdf", width = 20, height = 15, units = c('cm'))
+
+plotColData(somules.sce, x="plex", y="subsets_Mito_percent", colour_by="mito_filt",
+        other_fields="sex") + facet_wrap(~sex) + 
+        scale_y_log10() + ggtitle("Total count")
+ggsave("basic_all_cells/sceQC_mito_filt_somules.pdf", width = 20, height = 15, units = c('cm'))
+
+plotColData(somules.sce, x="plex", y="detected", colour_by="gene_filt",
+        other_fields="sex") + facet_wrap(~sex) + 
+        scale_y_log10() + ggtitle("Total count")
+ggsave("basic_all_cells/sceQC_gene_filt_somules.pdf", width = 20, height = 15, units = c('cm'))
+
+plotColData(somules.sce, x="plex", y="sum", colour_by="three_filt",
+        other_fields="sex") + facet_wrap(~sex) + 
+        scale_y_log10() + ggtitle("Total count")
+ggsave("basic_all_cells/sceQC_three_filt_somules.pdf", width = 20, height = 15, units = c('cm'))
+
+plotColData(somules.sce, x="plex", y="scDblFinder.score", colour_by="scDblFinder.class",
+        other_fields="sex") + facet_wrap(~sex)  + ggtitle("scDblFinder.score")
+ggsave("basic_all_cells/sceQC_scDblFinder.class_somules.pdf", width = 20, height = 15, units = c('cm'))
+```
+
+There's currently a bug preventing the conversion of seurat v5 to sce object and back again - the above is a worakround for now
+
+```{r}
+somules.from.sce <- as.Seurat(somules.sce)
+somules@meta.data$scDblFinder.sample <- somules.from.sce@meta.data$scDblFinder.sample
+somules@meta.data$scDblFinder.class <- somules.from.sce@meta.data$scDblFinder.class
+somules@meta.data$scDblFinder.score <- somules.from.sce@meta.data$scDblFinder.score
+somules@meta.data$scDblFinder.weighted <- somules.from.sce@meta.data$scDblFinder.weighted
+somules@meta.data$scDblFinder.cxds_score <- somules.from.sce@meta.data$scDblFinder.cxds_score
+
+somules@meta.data$mito_filt <- somules.from.sce@meta.data$mito_filt
+somules@meta.data$lib_filt <- somules.from.sce@meta.data$lib_filt
+somules@meta.data$gene_filt <- somules.from.sce@meta.data$gene_filt
+somules@meta.data$three_filt <- somules.from.sce@meta.data$three_filt
+somules@meta.data$library_size <- somules.from.sce@meta.data$sum
+```
+
+
+```{r}
+table(somules$mito_filt)
+table(somules$three_filt)
+```
+FALSE  TRUE 
+18383  1474 
+
+FALSE  TRUE 
+18382  1475 
+
+```{r}
+table(somules$gene_filt)
+```
+
+
+```{r}
+rm(somules.from.sce)
+somules@assays$RNA3 <- NULL
+```
+
+  Plot raw QC
+```{r}
+somules[["percent.mt"]] <- PercentageFeatureSet(somules, pattern = "Smp-9")
+VlnPlot(somules, features = c("nFeature_RNA", "nCount_RNA", "percent.mt"), ncol = 3)
+ggsave("basic_all_cells/rawqc_somules.pdf", width = 20, height = 25, units = c('cm'))
+```
+
+```{r}
+FeatureScatter(object = somules, feature1 = "nCount_RNA", feature2 = "nFeature_RNA")+
+  	ggtitle("Genes and UMIs in each cell")
+ggsave("basic_all_cells/raw_genesVumi_somules.pdf", width = 20, height = 15, units = c('cm'))
+
+somules$log10GenesPerUMI <- log10(somules$nFeature_RNA) / log10(somules$nCount_RNA)
+somules_metadata <- somules@meta.data
+somules_metadata$cells <- rownames(somules_metadata)
+somules@meta.data <- somules_metadata
+
+FeatureScatter(somules, "nCount_RNA", "percent.mt", group.by = "orig.ident", pt.size = 0.5)
+FeatureScatter(somules, "nFeature_RNA", "percent.mt", group.by = "orig.ident", pt.size = 0.5)
+```
+
+```{r}
+# Visualize the number of cell counts per sample
+somules_metadata %>% 
+  	ggplot(aes(x=plex, fill=id)) + 
+  	geom_bar() +
+  	theme_classic() +
+  	theme(axis.text.x = element_text(angle = 45, vjust = 1, hjust=1)) +
+  	theme(plot.title = element_text(hjust=0.5, face="bold")) +
+  	ggtitle("Number of Cells")
+ggsave("basic_all_cells/raw_cellcount_somules.pdf", width = 20, height = 15, units = c('cm'))
+
+# Visualize the number UMIs/transcripts per cell. We want to have at least 500 UMIs/cell if possible. Black lines at 500 and 100 UMIs
+somules_metadata %>% 
+  	ggplot(aes(color=plex, x=nCount_RNA, fill= plex)) + 
+  	geom_density(alpha = 0.2) + 
+  	scale_x_log10() + 
+  	theme_classic() +
+  	ylab("Cell density") +
+    geom_vline(xintercept = 100) +
+  	geom_vline(xintercept = 500) +
+  	geom_vline(xintercept = 1000)+
+    geom_vline(xintercept = 2000)+
+  	ggtitle("UMIs per cell")
+ggsave("basic_all_cells/raw_umisPerCell_somules.pdf", width = 20, height = 15, units = c('cm'))
+```
+
+UMI peak is between 500 and 1000 UMIs for unsorted som samples, and 1000 - 1500 UMIs for sorted som samples. Most of the samples have a small shoulder.
+
+```{r}
+# Visualize the distribution of genes detected per cell via histogram
+somules_metadata %>% 
+  	ggplot(aes(color=plex, x=nFeature_RNA, fill= plex)) + 
+  	geom_density(alpha = 0.2) + 
+  	theme_classic() +
+  	scale_x_log10() + 
+  	geom_vline(xintercept = 200)+
+    geom_vline(xintercept = 500)+
+    geom_vline(xintercept = 1000)+
+    geom_vline(xintercept = 2000)+
+  	ggtitle("Genes per cell")
+ggsave("basic_all_cells/raw_genesPerCell_somules.pdf", width = 20, height = 15, units = c('cm'))
+
+# Visualize the distribution of genes detected per cell via boxplot
+somules_metadata %>% 
+  	ggplot(aes(x=plex, y=log10(nFeature_RNA), fill=plex)) + 
+  	geom_boxplot() + 
+  	theme_classic() +
+  	theme(axis.text.x = element_text(angle = 45, vjust = 1, hjust=1)) +
+  	theme(plot.title = element_text(hjust=0.5, face="bold")) +
+  	ggtitle("Log10 of gene count per cell")
+ggsave("basic_all_cells/raw_genecount_somules.pdf", width = 20, height = 15, units = c('cm'))
+```
+
+Log of the gene count is pretty consistent across all the samples. The peak of genes per cell is between 500 and 1000 genes per cell. There's a small shoulder of more than 3000 genes per cell in almost all the cells.
+
+```{r}
+# Visualize the correlation between genes detected and number of UMIs and determine whether strong presence of cells with low numbers of genes/UMIs
+somules_metadata %>% 
+  	ggplot(aes(x=nCount_RNA, y=nFeature_RNA, color=percent.mt)) + 
+  	geom_point() + 
+	scale_colour_gradient(low = "gray90", high = "black") +
+  	stat_smooth(method=lm) +
+  	scale_x_log10() + 
+  	scale_y_log10() + 
+  	theme_classic() +
+  	geom_vline(xintercept = 1000) +
+  	geom_hline(yintercept = 500) +
+  	ggtitle("UMI v gene count per cell, coloured by mito%")
+ggsave("basic_all_cells/raw_cgenesVumis_mito_somules.pdf", width = 20, height = 15, units = c('cm'))
+
+somules_metadata %>% 
+  	ggplot(aes(x=nCount_RNA, y=nFeature_RNA, color=percent.mt)) + 
+  	geom_point() + 
+	scale_colour_gradient(low = "gray90", high = "black") +
+  	stat_smooth(method=lm) +
+  	scale_x_log10() + 
+  	scale_y_log10() + 
+  	theme_classic() +
+  	geom_vline(xintercept = 1000) +
+  	geom_hline(yintercept = 500) +
+  	facet_wrap(~plex)
+ggsave("basic_all_cells/raw_cgenesVumis_mito_somules_bybatch.pdf", width = 20, height = 15, units = c('cm'))
+```
+
+There aren't very many high mito cells, but they are falling into the low UMI/gene corner.
+
+```{r}
+# Visualize the distribution of mitochondrial gene expression detected per cell
+somules_metadata %>% 
+  	ggplot(aes(color=plex, x=percent.mt, fill=plex)) + 
+  	geom_density(alpha = 0.2) + 
+  	scale_x_log10() + 
+  	theme_classic() +
+  	geom_vline(xintercept = 5)+
+    	geom_vline(xintercept = 10)+
+    	geom_vline(xintercept = 20)+
+  	ggtitle("Cell density by mito%")
+ggsave("basic_all_cells/raw_celldensity_bymito_somules.pdf", width = 20, height = 15, units = c('cm'))
+```
+
+Vast majority of cells have mito % below 1
+
+
+Initial normalisation and clustering
+```{r}
+somules <- NormalizeData(somules)
+somules <- FindVariableFeatures(somules, selection.method = "vst", nfeatures = 2000)
+# Identify the 10 most highly variable genes
+top10 <- head(VariableFeatures(somules), 10)
+top10
+
+all.genes <- rownames(somules)
+somules <- ScaleData(somules, features = all.genes)
+```
+
+Here, we perform PCA on the scaled data. The most variable features selected earlier are used.
+```{r}
+somules <- RunPCA(somules, features = VariableFeatures(object = somules),npcs = 100) #shows top contributing features for the PCs
+VizDimLoadings(somules, dims = 1:2, reduction = "pca") #shows the weightings of top contributing features to pcs 1 and 2
+DimHeatmap(somules, dims = 1, cells = 500, balanced = TRUE) #plots heatmap of top 500 mist variable cells for PC1, with relative gene expression
+DimHeatmap(somules, dims = 1:15, cells = 500, balanced = TRUE) #this gives the heatmaps for PCs 1-15, so you can visually inspect the genes/PCs
+```
+
+Use JackStraw to randomly permute data in 1% chunks. Here with 100 replicates and for 100 PCs
+```{r}
+DefaultAssay(somules) <- "RNA"
+
+somules <- JackStraw(somules, num.replicate = 100, dims =100) #do the permutation
+somules <- ScoreJackStraw(somules, dims = 1:100) #extract the scores
+JackStrawPlot(somules, dims = 1:100) #plot the p-vals for PCs. Dashed line giives null distribution
+ggsave("basic_all_cells/somules_jackstrawplot100.pdf", width = 30, height = 15, units = c('cm'))
+
+ggsave("basic_all_cells/somules_jackstrawplot100_big.pdf", width = 40, height = 20, units = c('cm'))
+
+ElbowPlot(somules, ndims = 100)  #ranks PCs by percentage of variation. A clear dropoff is sometimes seen, though not really here.
+ggsave("basic_all_cells/somules_elbowplot100_RNA.pdf")
+```
+
+Next comes clustering and plotting of clusters.
+```{r}
+somules <- FindNeighbors(somules, dims = 1:50) #here construct k-nearst neighbours graoh based on euclidean distance in PCA space, then refine edge weights based on Jaccard similarity. this takes the number of PCs previously determined as importan (here 15 PCs_)
+somules <- FindClusters(somules, resolution = 1) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+# Select a range of resolutions
+```
+
+```{r}
+somules <- FindClusters(somules, resolution = 1) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+somules <- RunUMAP(somules, dims = 1:50) #runs umap to visualise the clusters. Need to set the number of PCs
+DimPlot(somules, reduction = "umap", label=T) #visulaises the UMAP
+ggsave("basic_all_cells/somulesclust_50PC_1res_RNAbasic_all_cells.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "id", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_50PC_1res_basic_all_cells_id_RNA.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "plex", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_50PC_1res_basic_all_cells_plex_RNA.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "sex", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_50PC_1res_basic_all_cells_sex_RNA.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "batch", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_50PC_1res_basic_all_cells_batch_RNA.pdf")
+
+FeaturePlot(somules, features="percent.mt", label=TRUE)
+ggsave("basic_all_cells/somules_50PC_1res_basic_all_cells_mt_RNA.pdf")
+
+FeaturePlot(somules, features="nCount_RNA", label=TRUE)
+ggsave("basic_all_cells/somules_50PC_1res_basic_all_cells_UMIs_RNA.pdf")
+
+FeaturePlot(somules, features="nFeature_RNA", label=TRUE)
+ggsave("basic_all_cells/somules_50PC_1res_basic_all_cells_genes_RNA.pdf")
+```
+Do a basic analysis to start with, using SCTransform
+```{r}
+# run sctransform
+somules <- SCTransform(somules, verbose = TRUE, return.only.var.genes = FALSE)
+```
+
+Here, we perform PCA on the scaled data. The most variable features selected earlier are used.
+```{r}
+#DefaultAssay(somules) <- "SCT"
+somules <- RunPCA(somules, features = VariableFeatures(object = somules), npcs=100) #shows top contributing features for the PCs
+VizDimLoadings(somules, dims = 1:2, reduction = "pca") #shows the weightings of top contributing features to pcs 1 and 2
+DimHeatmap(somules, dims = 1, cells = 500, balanced = TRUE) #plots heatmap of top 500 mist variable cells for PC1, with relative gene expression
+```
+
+```{r}
+ElbowPlot(somules, ndims = 100)  #ranks PCs by percentage of variation. A clear dropoff is sometimes seen, though not really here.
+ggsave("basic_all_cells/somules_elbowplot100_SCT.pdf")
+```
+
+```{r}
+somules <- FindNeighbors(somules, dims = 1:74) #here construct k-nearst neighbours graoh based on euclidean distance in PCA space, then refine edge weights based on Jaccard similarity. this takes the number of PCs previously determined as importan (here 15 PCs_)
+somules <- FindClusters(somules, resolution = 0.5) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+somules <- FindNeighbors(somules, dims = 1:74) #here construct k-nearst neighbours graoh based on euclidean distance in PCA space, then refine edge weights based on Jaccard similarity. this takes the number of PCs previously determined as importan (here 15 PCs_)
+somules <- FindClusters(somules, resolution = 1) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+somules <- RunUMAP(somules, dims = 1:74) #runs umap to visualise the clusters. Need to set the number of PCs
+DimPlot(somules, reduction = "umap") #visulaises the UMAP
+ggsave("basic_all_cells/somulesclust_74PC_1res_SCT.pdf")
+```
+
+```{r}
+DimPlot(somules, reduction = "umap", label=T) #visulaises the UMAP
+plot1 <- DimPlot(somules, reduction = "umap", label = FALSE, repel = TRUE, label.box = FALSE) + NoLegend()
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps=Inf)
+
+ggsave("basic_all_cells/somulesclust_74PC_1res_SCT.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "id", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_id_SCT.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "plex", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_plex_SCT.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "sex", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_sex_SCT.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "batch", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_batch_SCT.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "batch", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_batch_SCT.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "scDblFinder.class", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_doubletpredict_SCT.pdf")
+
+FeaturePlot(somules, features="percent.mt", label=TRUE)
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_mt_SCT.pdf")
+
+FeaturePlot(somules, features="nCount_RNA", label=TRUE)
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_UMIs_SCT.pdf")
+
+FeaturePlot(somules, features="nFeature_RNA", label=TRUE)
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_genes_SCT.pdf")
+```
+
+```{r}
+head(table(somules$nFeature_RNA))
+```
+
+```{r}
+DimPlot(somules, reduction = "umap", group.by = "mito_filt", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_mito_filt_SCT.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "gene_filt", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_gene_filt_SCT.pdf")
+```
+
+```{r}
+VlnPlot(somules, features = c("percent.mt"), split.by = 'mito_filt')
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_mito_filt_SCT_vln.pdf")
+
+VlnPlot(somules, features = c("percent.mt"), split.by = 'mito_filt')
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_mito_filt_SCT_vln.pdf")
+
+VlnPlot(somules, features = c("nFeature_RNA"), split.by = 'gene_filt')
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_gene_filt_SCT_vln.pdf")
+```
+
+Label those that would be kept with 500 min UMIs
+```{r}
+somules_metadata <- somules@meta.data
+# Multiple conditions when adding new column to dataframe:
+somules_metadata <- somules_metadata %>% mutate(min_UMI_500 =
+                     case_when(nCount_RNA <= 500 ~ "discard", 
+                               nCount_RNA == 500 ~ "keep",
+                               nCount_RNA >= 500 ~ "keep")
+)
+table(somules_metadata$min_UMI_500)
+somules@meta.data <- somules_metadata
+
+DimPlot(somules, reduction = "umap", group.by = "min_UMI_500", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_min_UMI_500_SCT.pdf")
+VlnPlot(somules, features = c("nCount_RNA"), split.by = 'min_UMI_500')
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_min_UMI_500_SCT_vln.pdf")
+```
+
+Label those that would be kept with 5% max mito
+```{r}
+somules_metadata <- somules@meta.data
+# Multiple conditions when adding new column to dataframe:
+somules_metadata <- somules_metadata %>% mutate(max_mito_5 =
+                     case_when(percent.mt <= 5 ~ "keep", 
+                               percent.mt == 5 ~ "keep",
+                               percent.mt >= 5 ~ "discard")
+)
+table(somules_metadata$max_mito_5)
+somules@meta.data <- somules_metadata
+
+DimPlot(somules, reduction = "umap", group.by = "max_mito_5", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_max_mito_5_SCT.pdf")
+VlnPlot(somules, features = c("percent.mt"), split.by = 'max_mito_5')
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_max_mito_5_SCT_vln.pdf")
+```
+
+Label those that would be kept with 200 min genes
+```{r}
+somules_metadata <- somules@meta.data
+# Multiple conditions when adding new column to dataframe:
+somules_metadata <- somules_metadata %>% mutate(min_gene_200 =
+                     case_when(nFeature_RNA <= 200 ~ "discard", 
+                               nFeature_RNA == 200 ~ "keep",
+                               nFeature_RNA >= 200 ~ "keep")
+)
+table(somules_metadata$min_gene_200)
+somules@meta.data <- somules_metadata
+
+DimPlot(somules, reduction = "umap", group.by = "min_gene_200", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_min_gene_200_SCT.pdf")
+VlnPlot(somules, features = c("nFeature_RNA"), split.by = 'min_gene_200')
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_min_gene_200_SCT_vln.pdf")
+```
+
+   
+```{r}
+somules$scDblFinder.score
+table(somules_metadata$scDblFinder.class)
+
+VlnPlot(somules, features = c("scDblFinder.score"), split.by = 'scDblFinder.class')
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_scDblFinder.class_SCT_vln.pdf")
+```
+
+
+```{r}
+ribosomal_list <- read.csv("/Users/ta13/R_git/cerc_som_v10/v10_ribosomalgenes_2024-01-11.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+ribosomal_list$Gene.stable.ID <- gsub('\\_', '-', ribosomal_list$Gene.stable.ID) #replace dashes with underscores
+
+DefaultAssay(somules) <- "RNA"
+
+ribo.gene <- ribosomal_list[ribosomal_list$Gene.stable.ID %in% rownames(somules),]
+ribo.gene
+
+myRiboGenes <- c(ribo.gene$Gene.stable.ID)
+
+somules[["percent.ribo"]] <- PercentageFeatureSet(somules, features = myRiboGenes)
+
+VlnPlot(somules, features = c("percent.ribo"))
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_percent.ribo_SCT_vln.pdf")
+```
+
+Label those that would be kept with 500 min UMIs
+```{r}
+somules_metadata <- somules@meta.data
+# Multiple conditions when adding new column to dataframe:
+somules_metadata <- somules_metadata %>% mutate(max_ribo_21 =
+                     case_when(percent.ribo <= 20.89612 ~ "keep", 
+                               percent.ribo == 20.89612 ~ "keep",
+                               percent.ribo >= 20.89612 ~ "discard")
+)
+table(somules_metadata$max_ribo_21)
+somules@meta.data <- somules_metadata
+
+DimPlot(somules, reduction = "umap", group.by = "max_ribo_21", shuffle = TRUE) #visulaises the UMAP
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_max_ribo_21_SCT.pdf")
+VlnPlot(somules, features = c("percent.ribo"), split.by = 'max_ribo_21')
+ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_max_ribo_12_SCT_vln.pdf")
+```
+
+Do a rough marker search
+```{r}
+PrepSCTFindMarkers(somules, assay = "SCT", verbose = TRUE)
+#find all markers
+somules.markers_roc_no_lbls <- FindAllMarkers(somules, only.pos = TRUE, min.pct = 0.2, logfc.threshold = 0.2, test.use = "roc", return.thresh = 0)
+```
+
+```{r}
+somules.top5_roc_no_lbls=somules.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+write.csv(x=somules.markers_roc_no_lbls, file="basic_all_cells/top5_markerz_roc_no_lbls_somules_feb21.csv")
+write.csv(x=somules.markers_roc_no_lbls, file="basic_all_cells/markerz_roc_no_lbls_somules_feb21.csv")
+```
+
+Import annotation information
+```{r}
+v10_genelist <- read.csv("/Users/ta13/R_git/cerc_som_v10/v10_genes_with_descriptions_2023-04-17.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+v10_genelist$X <- NULL 
+```
+
+```{r}
+somules.markers_roc_no_lbls$gene <- gsub('\\-', '_', somules.markers_roc_no_lbls$gene) #replace dashes in geneid with underscores
+somules.markers_roc_no_lbls <- somules.markers_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+write.csv(x=somules.markers_roc_no_lbls, file=paste0('basic_all_cells/markerz_roc_no_lbls_somules_annotate_', st, '.csv')) #save this as a csv
+
+somules.top5_roc_no_lbls$gene <- gsub('\\-', '_', somules.top5_roc_no_lbls$gene) #replace dashes in geneid with underscores
+somules.top5_roc_no_lbls <- somules.top5_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+write.csv(x=somules.top5_roc_no_lbls, file=paste0('basic_all_cells/top5_markerz_roc_no_lbls_somules_annotate_', st, '.csv')) #save this as a csv
+```
+
+
+Select the top 10 marker genes by AUC, by cluster
+```{r}
+dotplot_features=somules.markers_roc_no_lbls %>% group_by(cluster) %>% top_n(n = 5, wt = myAUC)
+dotplot_features$description <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$description, dotplot_features$gene, sep= " - ")
+```
+
+
+```{r}
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("basic_all_cells/somules_top5genes_74pcres1_",st, ".pdf", sep = ""), width = 85, height = 40, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("basic_all_cells/somules_top5genes_74pcres1_anno_",st, ".pdf", sep = ""), width = 85, height = 40, units = c('cm'))
+```
+
+```{r}
+sce_obj <- as.SingleCellExperiment(somules, assay = c("RNA"))
+library(zellkonverter)
+writeH5AD(sce_obj, "sce_obj.h5ad", X_name = 'counts')
+```
+
+Here's lets save the filtered object for future use
+```{r}
+saveRDS(somules, file = "somules_allcells.rds") #saves this version of the dataset
+```

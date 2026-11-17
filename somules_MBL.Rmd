@@ -1,0 +1,288 @@
+---
+title: "somules_MBL"
+author: "T Attenborough"
+date: "2024-11-11"
+output: html_document
+---
+
+# loading libraries
+
+```{r}
+library(scDblFinder)
+library(SingleCellExperiment)
+library(Seurat) #Seurat v5
+library(patchwork)
+library(here)
+library(ggplot2)
+library(clustree)
+library(ggrepel)
+library(tidyseurat)
+library(RColorBrewer)
+library(ggpmisc)
+library(ggspectra)
+library(presto)
+library(BiocParallel)
+library(sceasy)
+library(scuttle)
+library(tidyverse)
+library(cluster)
+library(pheatmap)
+library(scater)
+library(paletteer)   # color palettes
+library(glmGamPoi)
+library(biomaRt)
+library(phateR)
+library(SCISSORS)
+library(dynamicTreeCut)
+library(scuttle)
+library(tidyverse)
+library(SoupX)
+library(paletteer)
+library(robustbase)
+```
+
+```{r}
+sessionInfo()
+```
+
+This saves today's date for later
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+```{r}
+out_dir <- "/Users/ta13/R_git/final_somules/somules_MBL"
+```
+
+```{r}
+somules <- readRDS(file = "/Users/ta13/R_git/somules_seuratv5/somules_allcells.rds")
+```
+
+Filter out cells with more than 5% mitochondrial gene expression and less than 500UMIs and less than 167 genes
+```{r}
+somules <- subset(somules, subset = percent.mt < 5)
+
+dim(somules) #shows number of genes and number of cells
+
+somules <- subset(somules, subset = nCount_RNA > 500)
+
+dim(somules) #shows number of genes and number of cells
+
+somules <- subset(somules, subset = nFeature_RNA > 167)
+
+dim(somules) #shows number of genes and number of cells
+```
+
+Remove those designated doublets
+```{r}
+somules <- subset(somules, subset = scDblFinder.class == "singlet")
+
+dim(somules) #shows number of genes and number of cells
+```
+
+9063 18510
+
+
+```{r}
+table(somules$plex)
+```
+
+Initial normalisation and clustering
+```{r}
+somules <- NormalizeData(somules)
+somules <- FindVariableFeatures(somules, selection.method = "vst", nfeatures = 2000)
+# Identify the 10 most highly variable genes
+top10 <- head(VariableFeatures(somules), 10)
+top10
+
+all.genes <- rownames(somules)
+somules <- ScaleData(somules, features = all.genes)
+```
+
+Next comes clustering and plotting of clusters.
+
+```{r}
+somules <- FindNeighbors(somules, dims = 1:21) #here construct k-nearst neighbours graoh based on euclidean distance in PCA space, then refine edge weights based on Jaccard similarity. this takes the number of PCs previously determined as importan (here 15 PCs_)
+somules <- FindClusters(somules, resolution = 1) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+# Select a range of resolutions
+# Select a range of resolutions
+resolution.range <- seq(from = 0, to = 2, by = 0.1)
+
+# Find clusters using a range of resolutions
+somules <- Seurat::FindClusters(object = somules, resolution = resolution.range)
+
+clustree(somules)
+ggsave("somules_MBL/somules.clust_21PC_0_to_2_tree_RNA.pdf", width = 40, height = 30, units = c('cm'))
+```
+
+```{r}
+somules <- FindNeighbors(somules, dims = 1:21) #here construct k-nearst neighbours graoh based on euclidean distance in PCA space, then refine edge weights based on Jaccard similarity. this takes the number of PCs previously determined as importan (here 15 PCs_)
+
+somules <- FindClusters(somules, resolution = 0.5) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+somules <- RunUMAP(somules, dims = 1:21) #runs umap to visualise the clusters. Need to set the number of PCs
+DimPlot(somules, reduction = "umap", label=T) #visulaises the UMAP
+ggsave("somules_MBL/somulesclust_21PC_0.5res_RNA.pdf")
+```
+
+```{r}
+# run sctransform
+somules <- SCTransform(somules, verbose = TRUE)
+```
+
+Here, we perform PCA on the scaled data. The most variable features selected earlier are used.
+```{r}
+DefaultAssay(somules) <- "SCT"
+somules <- RunPCA(somules, features = VariableFeatures(object = somules), npcs=100) #shows top contributing features for the PCs
+VizDimLoadings(somules, dims = 1:2, reduction = "pca") #shows the weightings of top contributing features to pcs 1 and 2
+DimHeatmap(somules, dims = 1, cells = 500, balanced = TRUE) #plots heatmap of top 500 mist variable cells for PC1, with relative gene expression
+```
+
+```{r}
+ElbowPlot(somules, ndims = 100)  #ranks PCs by percentage of variation. A clear dropoff is sometimes seen, though not really here.
+ggsave("somules_MBL/somules_elbowplot100_SCT.pdf")
+```
+
+```{r}
+somules <- FindNeighbors(somules, dims = 1:25) #here construct k-nearst neighbours graoh based on euclidean distance in PCA space, then refine edge weights based on Jaccard similarity. this takes the number of PCs previously determined as importan (here 15 PCs_)
+somules <- FindClusters(somules, resolution = 1) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+# Select a range of resolutions
+# Select a range of resolutions
+resolution.range <- seq(from = 0, to = 2, by = 0.1)
+
+# Find clusters using a range of resolutions
+somules <- Seurat::FindClusters(object = somules, resolution = resolution.range)
+
+clustree(somules)
+ggsave("somules_MBL/csomules.clust_25PC_0_to_2_tree_SCT.pdf", width = 40, height = 30, units = c('cm'))
+```
+
+```{r}
+somules <- FindNeighbors(somules, dims = 1:25) #here construct k-nearst neighbours graoh based on euclidean distance in PCA space, then refine edge weights based on Jaccard similarity. this takes the number of PCs previously determined as importan (here 15 PCs_)
+somules <- FindClusters(somules, resolution = 0.4) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+somules <- RunUMAP(somules, dims = 1:25) #runs umap to visualise the clusters. Need to set the number of PCs
+DimPlot(somules, reduction = "umap") #visulaises the UMAP
+ggsave("somules_MBL/somulesclust_25PC_0.4res_SCT.pdf")
+```
+
+```{r}
+DimPlot(somules, reduction = "umap", label=T) #visulaises the UMAP
+plot1 <- DimPlot(somules, reduction = "umap", label = FALSE, repel = TRUE, label.box = FALSE) + NoLegend()
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps=Inf)
+
+ggsave("somules_MBL/somulesclust_25PC_0.4res_SCT_lbl.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "id", shuffle = TRUE) #visulaises the UMAP
+ggsave("somules_MBL/somules_25PC_0.4res_somules_MBL_id_SCT.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "plex", shuffle = TRUE) #visulaises the UMAP
+ggsave("somules_MBL/somules_25PC_0.4res_somules_MBL_plex_SCT.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "sex", shuffle = TRUE) #visulaises the UMAP
+ggsave("somules_MBL/somules_25PC_0.4res_somules_MBL_sex_SCT_sex.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "batch", shuffle = TRUE) #visulaises the UMAP
+ggsave("somules_MBL/somules_25PC_0.4res_somules_MBL_batch_SCT.pdf")
+
+FeaturePlot(somules, features="percent.mt", label=TRUE)
+ggsave("somules_MBL/somules_25PC_0.4res_somules_MBL_mt_SCT.pdf")
+
+FeaturePlot(somules, features="nCount_RNA", label=TRUE)
+ggsave("somules_MBL/somules_25PC_0.4res_somules_MBL_UMIs_SCT.pdf")
+
+FeaturePlot(somules, features="nFeature_RNA", label=TRUE)
+ggsave("somules_MBL/somules_25PC_0.4res_somules_MBL_genes_SCT.pdf")
+```
+
+```{r}
+sil_score_df <- ComputeSilhouetteScores(somules, avg = FALSE)
+ggplot(sil_score_df, aes(x = Cluster, y = Score, fill = Cluster)) + 
+  geom_violin(draw_quantiles = 0.5, 
+              scale = "width", 
+              size = 1, 
+              show.legend = FALSE) + 
+  labs(x = "Louvain Cluster", 
+       y = "Silhouette Score") + 
+  theme_classic(base_size = 14) +
+  theme(panel.grid.major.y = element_line(color = "grey80"))
+ggsave("somules_MBL/somulesclust_25PC_0.4res_SCT_silhouette.pdf", width = 30, height = 15, units = c('cm'))
+```
+
+Here's lets save the filtered object for future use
+```{r}
+saveRDS(somules, file = "somules_25PC_res0_4.rds") #saves this version of the dataset
+```
+
+```{r}
+somules <- RenameIdents(object = somules, 
+                               "0" = "Muscle 1",
+                          "1" = "Neuron 1",
+                          "2" = "Muscle 2",
+                          "3" = "Muscle 3",
+                          "4" = "Muscle 4",
+                          "5" = "Muscle 5",
+                          "6" = "Stem",
+                          "7" = "Protonephridia",
+                          "8" = "Neuron 2",
+                          "9" = "Parenchyma",
+                          "10" = "Tegument?",
+                          "11" = "Neuron 3",
+                          "12" = "Intestinal",
+                          "13" = "Neuron 3",
+                          "14" = "Oesophageal",
+                          "15" = "Neuron 4",
+                          "16" = "Neuron 5",
+                          "17" = "Neuron 6")
+somules$JUNE_ID <- somules@active.ident
+```
+
+```{r}
+DefaultAssay(somules) <- "RNA"
+
+somules.markers_roc_no_lbls <- FindAllMarkers(somules, only.pos = TRUE, min.pct = 0.01, logfc.threshold = 0.01, test.use = "roc")
+somules.top5_roc_no_lbls=somules.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+```
+
+```{r}
+write.csv(x=somules.markers_roc_no_lbls, file=paste0('somules_MBL/marker_roc_no_lbls_25PCres0.4_', st, '.csv')) #save this as a csv
+#marker_genes <- read.csv("scissors_on_70/markertop5_roc_no_lbls_70pcres0.3_2024-03-08.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+somules.top5_roc_no_lbls=somules.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+v10_genelist <- read.csv("/Users/ta13/R_git/final_somules/v10_genes_with_descriptions_WBPS19_2024-11-19.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from somule papaer
+v10_genelist$X <- NULL
+
+somules.top5_roc_no_lbls$gene <- gsub('\\-', '_', somules.top5_roc_no_lbls$gene) #replace dashes in geneid with underscores
+somules.top5_roc_no_lbls <- somules.top5_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+write.csv(x=somules.top5_roc_no_lbls, file=paste0('somules_MBL/markertop5_roc_lbls_25PCres0.4_', st, '.csv')) #save this as a csv
+
+somules.markers_roc_no_lbls$gene <- gsub('\\-', '_', somules.markers_roc_no_lbls$gene) #replace dashes in geneid with underscores
+somules.markers_roc_no_lbls <- somules.markers_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+write.csv(x=somules.markers_roc_no_lbls, file=paste0('somules_MBL/marker_roc_lbls_25PCres0.4_', st, '.csv')) #save this as a csv
+
+```
+
+```{r}
+dotplot_features=somules.markers_roc_no_lbls %>% group_by(cluster) %>% top_n(n = 5, wt = myAUC)
+dotplot_features$descriptions <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$descriptions, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("somules_MBL/somules_top5genes_25PCres0.4_",st, ".pdf", sep = ""), width = 85, height = 40, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("somules_MBL/somules_top5genes_25PCres0.4_anno_",st, ".pdf", sep = ""), width = 85, height = 40, units = c('cm'))
+```
+
+```{r}
+DimPlot(somules, reduction = "umap", label=T) #visulaises the UMAP
+plot1 <- DimPlot(somules, reduction = "umap", label = FALSE, repel = TRUE, label.box = FALSE) + NoLegend()
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps=Inf)
+
+ggsave("somules_MBL/somulesclust_25PC_0.4res_SCT_JUNE_ID.pdf")
+```

@@ -1,0 +1,319 @@
+---
+title: "som_dotplots_for_tissues"
+author: "T Attenborough"
+date: "2024-11-21"
+output: html_document
+---
+
+```{r}
+library(scDblFinder)
+library(SingleCellExperiment)
+library(Seurat) #Seurat v5
+library(patchwork)
+library(here)
+library(ggplot2)
+library(clustree)
+library(ggrepel)
+library(tidyseurat)
+library(RColorBrewer)
+library(ggpmisc)
+library(ggspectra)
+library(presto)
+library(BiocParallel)
+library(sceasy)
+library(scuttle)
+library(tidyverse)
+library(cluster)
+library(pheatmap)
+library(scater)
+library(paletteer)   # color palettes
+library(glmGamPoi)
+library(biomaRt)
+library(phateR)
+library(SCISSORS)
+library(dynamicTreeCut)
+library(scuttle)
+library(tidyverse)
+library(SoupX)
+library(paletteer)
+library(robustbase)
+```
+
+This saves today's date for later
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+```{r}
+somules <- readRDS(file = "/Users/ta13/R_git/final_somules/somules_25PC_res0_4_with_clusts.rds")
+```
+
+
+```{r}
+markerGeneList <- read.csv("/Users/ta13/R_git/final_somules/marker_roc_no_lbls_somules_annotate_25PCres0.4_with_clusts_and_labels_RNA2024-11-20.csv", header=TRUE, stringsAsFactors=FALSE)
+```
+
+```{r}
+DefaultAssay(somules) <- "RNA"
+```
+
+Select the top 5 marker genes by AUC, by cluster
+```{r}
+dotplot_features=markerGeneList %>% group_by(cluster) %>% top_n(n = 5, wt = myAUC)
+dotplot_features$descriptions <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$descriptions, dotplot_features$gene, sep= "- ")
+```
+
+```{r}
+table(somules$JUNE_ID)
+```
+
+
+```{r}
+somules@active.ident <- factor(somules@active.ident, 
+                            levels=c("Stem-like",
+                                    "Stem", 
+                                    "Parenchyma", 
+                                    "Protonephridia",
+                                    "Intestinal", 
+                                    "Oesophageal",
+                                    "Excretory tubules", 
+                                    "Muscle 5", 
+                                    "Muscle 4", 
+                                    "Muscle 3", 
+                                    "Muscle 2", 
+                                    "Muscle 1", 
+                                    "Neuron 11",
+                                    "Neuron 10",
+                                    "Neuron 9",
+                                    "Neuron 8",
+                                    "Neuron 7",
+                                    "Neuron 6",
+                                    "Neuron 5",
+                                    "Neuron 4",
+                                    "Neuron 3",
+                                    "Neuron 2",
+                                    "Neuron 1"))
+
+
+```
+
+Plot top 5 markers of each cluster by AUC
+```{r}
+dotplot_features=markerGeneList %>% group_by(cluster) %>% top_n(n = 5, wt = myAUC)
+dotplot_features$description <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$description, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("som_dotplots_for_tissues/somules_top5genes_25PC_res0.4_",st, ".pdf", sep = ""), width = 60, height = 20, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("som_dotplots_for_tissues/somules_top5genes_25PC_res0.4_anno_",st, ".pdf", sep = ""), width = 60, height = 30, units = c('cm'))
+```
+
+Plot top 3 markers of each cluster by AUC
+```{r}
+dotplot_features=markerGeneList %>% group_by(cluster) %>% top_n(n = 3, wt = myAUC)
+dotplot_features$description <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$description, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("som_dotplots_for_tissues/somules_top3genes_25PC_res0.4_",st, ".pdf", sep = ""), width = 45, height = 20, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("som_dotplots_for_tissues/somules_top3genes_25PC_res0.4_anno_",st, ".pdf", sep = ""), width = 45, height = 30, units = c('cm'))
+```
+
+Plot top 10 markers of each cluster by AUC
+```{r}
+dotplot_features=markerGeneList %>% group_by(cluster) %>% top_n(n = 10, wt = myAUC)
+dotplot_features$description <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$description, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("som_dotplots_for_tissues/somules_top10genes_25PC_res0.4_",st, ".pdf", sep = ""), width = 80, height = 20, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("som_dotplots_for_tissues/somules_top10genes_25PC_res0.4_anno_",st, ".pdf", sep = ""), width = 80, height = 30, units = c('cm'))
+```
+
+First, the muscle clusters
+```{r}
+features <- subset(dotplot_features, cluster == "Muscle 1" | cluster == "Muscle 2" | cluster == "Muscle 3" | cluster == "Muscle 4" | cluster == "Muscle 5" , select = gene)
+features <- gsub('\\_', '-', features$gene) #replace dashes with underscores
+featurelabs <- subset(dotplot_features, cluster == "Muscle 1" | cluster == "Muscle 2" | cluster == "Muscle 3" | cluster == "Muscle 4" | cluster == "Muscle 5", select = nice_lbl)
+myNewLabs <- unique(featurelabs$nice_lbl)
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+
+ggsave(paste("som_dotplots_for_tissues/somules_top5genes_muscleclusts-",st, ".pdf"), width = 25, height = 18, units = c('cm'))
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("som_dotplots_for_tissues/somules_top5genes_muscleclusts_anno-",st, ".pdf"), width = 25, height = 27, units = c('cm'))
+```
+
+```{r}
+features <- subset(dotplot_features, cluster == "Neuron 1" | cluster == "Neuron 2" | cluster == "Neuron 3" | cluster == "Neuron 4" | cluster == "Neuron 5" | cluster == "Neuron 6" | cluster == "Neuron 7" | cluster == "Neuron 8" | cluster == "Neuron 9" | cluster == "Neuron 10" | cluster == "Neuron 11" , select = gene)
+features <- gsub('\\_', '-', features$gene) #replace dashes with underscores
+featurelabs <- subset(dotplot_features, cluster == "Neuron 1" | cluster == "Neuron 2" | cluster == "Neuron 3" | cluster == "Neuron 4" | cluster == "Neuron 5" | cluster == "Neuron 6" | cluster == "Neuron 7" | cluster == "Neuron 8" | cluster == "Neuron 9" | cluster == "Neuron 10" | cluster == "Neuron 11", select = nice_lbl)
+myNewLabs <- unique(featurelabs$nice_lbl)
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+
+ggsave(paste("som_dotplots_for_tissues/somules_top5genes_Neuronclusts-",st, ".pdf"), width = 40, height = 15, units = c('cm'))
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("som_dotplots_for_tissues/somules_top5genes_Neuronclusts_anno-",st, ".pdf"), width = 40, height = 27, units = c('cm'))
+```
+
+```{r}
+features <- subset(dotplot_features, cluster == "Protonephridia" | cluster == "Parenchyma" | cluster == "Stem" | cluster == "Oesophageal" | cluster == "Intestinal" | cluster == "Stem-like" | cluster == "Excretory tubules" , select = gene)
+features <- gsub('\\_', '-', features$gene) #replace dashes with underscores
+featurelabs <- subset(dotplot_features, cluster == "Protonephridia" | cluster == "Parenchyma" | cluster == "Stem" | cluster == "Oesophageal" | cluster == "Intestinal" | cluster == "Stem-like" | cluster == "Excretory tubules", select = nice_lbl)
+myNewLabs <- unique(featurelabs$nice_lbl)
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+
+ggsave(paste("som_dotplots_for_tissues/somules_top5genes_alltherestclusts-",st, ".pdf"), width = 40, height = 17, units = c('cm'))
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("som_dotplots_for_tissues/somules_top5genes_alltherestclusts_anno-",st, ".pdf"), width = 40, height = 27, units = c('cm'))
+```
+
+First, the neuron clusters - add any more needed neuron marker
+```{r}
+features <- subset(dotplot_features, cluster == "Neuron 1" | cluster == "Neuron 2" | cluster == "Neuron 3" | cluster == "Neuron 4" | cluster == "Neuron 5" | cluster == "Neuron 6" | cluster == "Neuron 7" | cluster == "Neuron 8" | cluster == "Neuron 9" | cluster == "Neuron 10" | cluster == "Neuron 11" , select = gene)
+features <- gsub('\\_', '-', features$gene) #replace dashes with underscores
+
+features <- append(features, "Smp-159950")
+
+
+featurelabs <- subset(dotplot_features, cluster == "Neuron 1" | cluster == "Neuron 2" | cluster == "Neuron 3" | cluster == "Neuron 4" | cluster == "Neuron 5" | cluster == "Neuron 6" | cluster == "Neuron 7" | cluster == "Neuron 8" | cluster == "Neuron 9" | cluster == "Neuron 10" | cluster == "Neuron 11", select = nice_lbl)
+myNewLabs <- unique(featurelabs$nice_lbl)
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+
+ggsave(paste("som_dotplots_for_tissues/somules_top5genes_neuronclusts_plus-",st, ".pdf"), width = 40, height = 18, units = c('cm'))
+
+
+features_annotate <- data.frame(features)
+features_annotate$features <- gsub('\\-', '_', features_annotate$features) #replace dashes with underscores
+v10_genelist <- read.csv("/Users/ta13/R_git/final_somules/v10_genes_with_descriptions_WBPS19_2024-11-19.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from somule papaer
+features_annotate <- features_annotate %>% left_join(v10_genelist, by = c("features" = "Gene.stable.ID"))
+features_annotate$descriptions <- strtrim(features_annotate$descriptions, 50)
+features_annotate$myNewLabs <- paste(features_annotate$descriptions, features_annotate$features, sep= " - ")
+myNewLabs <- features_annotate$myNewLabs
+
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(unique(myNewLabs)))
+dp1
+ggsave(paste("som_dotplots_for_tissues/somules_top5genes_neuronclusts_plus_anno-",st, ".pdf"), width = 40, height = 27, units = c('cm'))
+```
+
+```{r}
+somules <- RenameIdents(object = somules, 
+                               "Muscle 1" = "Muscle",
+                          "Neuron 1" = "Neuron",
+                          "Muscle 2" = "Muscle",
+                          "Muscle 3" = "Muscle",
+                          "Muscle 4" = "Muscle",
+                          "Muscle 5" = "Muscle",
+                          "Stem" = "Stem", # Smp_162370 (Linker histone H1) Smp_086860 (Histone H2A) - this is the main stem cluster
+                          "Stem-like" = "Stem-like", #Smp_034860 (Putative nuclear receptor) Smp_337740 (Histone H2A) Smp_323010 (Zinc finger protein)
+                          "Protonephridia" = "Protonephridia",
+                          "Neuron 2" = "Neuron", #Smp_026230 (secretory peptide) Smp_137750 (Calbindin-32, putative  )
+                        "Neuron 8" = "Neuron", #Smp_004710 (Neuropeptide-Like Protein)
+                          "Parenchyma" = "Parenchyma",
+                          "Excretory tubules" = "Excretory tubules",
+                          "Neuron 3" = "Neuron", #Smp_071050 Smp_092150
+                        "Neuron 9" = "Neuron", #Smp_143270 Smp_312390
+                        "Intestinal" = "Intestinal",
+                          "Neuron 4" = "Neuron",#Smp_333840 (Transporter) Smp_121920 (Putative vesicular amine transporter)
+                        "Neuron 10" = "Neuron", #Smp_331390 Smp_155040 (Cyclic-nucleotide-gated cation channel,putative)
+                          "Oesophageal" = "Oesophageal",
+                          "Neuron 5" = "Neuron",
+                          "Neuron 6" = "Neuron", #Smp_159950 (Neuropeptide Y,putative)
+                          "Neuron 11" = "Neuron",
+                          "Neuron 7" = "Neuron")
+somules$tissue_ID <- somules@active.ident
+```
+
+```{r}
+DefaultAssay(somules) <- "RNA"
+
+somules.markers_roc_no_lbls <- FindAllMarkers(somules, only.pos = TRUE, min.pct = 0.01, logfc.threshold = 0.01, test.use = "roc")
+somules.top5_roc_no_lbls=somules.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+```
+
+```{r}
+write.csv(x=somules.markers_roc_no_lbls, file=paste0('metadata_UMAPs_somules/marker_roc_no_lbls_25PCres0.4_tissue_', st, '.csv')) #save this as a csv
+#marker_genes <- read.csv("scissors_on_70/markertop5_roc_no_lbls_70pcres0.3_2024-03-08.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+somules.top5_roc_no_lbls=somules.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+v10_genelist <- read.csv("/Users/ta13/R_git/final_somules/v10_genes_with_descriptions_WBPS19_2024-11-19.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from somule papaer
+v10_genelist$X <- NULL
+
+somules.top5_roc_no_lbls$gene <- gsub('\\-', '_', somules.top5_roc_no_lbls$gene) #replace dashes in geneid with underscores
+somules.top5_roc_no_lbls <- somules.top5_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+write.csv(x=somules.top5_roc_no_lbls, file=paste0('metadata_UMAPs_somules/markertop5_roc_no_lbls_25PCres0.4_tissue_', st, '.csv')) #save this as a csv
+
+somules.markers_roc_no_lbls$gene <- gsub('\\-', '_', somules.markers_roc_no_lbls$gene) #replace dashes in geneid with underscores
+somules.markers_roc_no_lbls <- somules.markers_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+write.csv(x=somules.markers_roc_no_lbls, file=paste0('metadata_UMAPs_somules/marker_roc_lbls_25PCres0.4_tissue_', st, '.csv')) #save this as a csv
+
+```
+
+```{r}
+dotplot_features=somules.markers_roc_no_lbls %>% group_by(cluster) %>% top_n(n = 5, wt = myAUC)
+dotplot_features$description <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$description, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("metadata_UMAPs_somules/somules_top5genes_25PC_res0.4_tissue_",st, ".pdf", sep = ""), width = 35, height = 20, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("metadata_UMAPs_somules/somules_top5genes_25PC_res0.4_anno_tissue_",st, ".pdf", sep = ""), width = 35, height = 30, units = c('cm'))
+```

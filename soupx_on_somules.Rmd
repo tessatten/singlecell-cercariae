@@ -1,0 +1,359 @@
+---
+title: "soupx_on_soms"
+author: "T Attenborough"
+date: "2024-03-04"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+library(scDblFinder)
+library(SingleCellExperiment)
+library(Seurat) #Seurat v5
+library(patchwork)
+library(here)
+library(ggplot2)
+library(clustree)
+library(ggrepel)
+library(tidyseurat)
+library(RColorBrewer)
+library(ggpmisc)
+library(ggspectra)
+library(presto)
+library(BiocParallel)
+library(sceasy)
+library(scuttle)
+library(tidyverse)
+library(SoupX)
+library(paletteer)
+```
+
+```{r}
+out_dir <- "/Users/ta13/R_git/som_som_v10/soupx_on_somules"
+```
+
+This saves today's date for later
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+```{r}
+filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex9/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex9/raw_feature_bc_matrix.h5",use.names = T)
+srat  <- CreateSeuratObject(counts = filt.matrix)
+srat
+soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
+soup.channel
+
+srat    <- SCTransform(srat, verbose = F)
+srat    <- RunPCA(srat, verbose = F)
+srat    <- RunUMAP(srat, dims = 1:30, verbose = F)
+srat    <- FindNeighbors(srat, dims = 1:30, verbose = F)
+srat    <- FindClusters(srat, verbose = T)
+DimPlot(srat, reduction = "umap", label = TRUE, label.size = 6 )
+ggsave("soupx_on_somules/plex9_PC30.pdf", width = 25, height = 15, units = c('cm'))
+
+meta    <- srat@meta.data
+umap    <- srat@reductions$umap@cell.embeddings
+soup.channel  <- setClusters(soup.channel, setNames(meta$seurat_clusters, rownames(meta)))
+soup.channel  <- setDR(soup.channel, umap)
+head(meta)
+
+soup.channel  <- autoEstCont(soup.channel)
+head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 20)
+soup_profile <- head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 100)
+write.csv(x=soup_profile, file="soupx_on_somules/soup_plex9_PC30.csv")
+
+adj.matrix  <- adjustCounts(soup.channel, roundToInt = T)
+DropletUtils:::write10xCounts("soupx_on_somules/soupX_plex9_som_filt", adj.matrix)
+
+plot1 <- FeaturePlot(srat, features = "Smp-031310")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+```
+
+```{r}
+filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex10/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex10/raw_feature_bc_matrix.h5",use.names = T)
+srat  <- CreateSeuratObject(counts = filt.matrix)
+srat
+soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
+soup.channel
+
+srat    <- SCTransform(srat, verbose = F)
+srat    <- RunPCA(srat, verbose = F)
+srat    <- RunUMAP(srat, dims = 1:30, verbose = F)
+srat    <- FindNeighbors(srat, dims = 1:30, verbose = F)
+srat    <- FindClusters(srat, verbose = T)
+DimPlot(srat, reduction = "umap", label = TRUE, label.size = 6 )
+ggsave("soupx_on_somules/plex10_PC30.pdf", width = 25, height = 15, units = c('cm'))
+
+meta    <- srat@meta.data
+umap    <- srat@reductions$umap@cell.embeddings
+soup.channel  <- setClusters(soup.channel, setNames(meta$seurat_clusters, rownames(meta)))
+soup.channel  <- setDR(soup.channel, umap)
+head(meta)
+
+soup.channel  <- autoEstCont(soup.channel)
+head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 20)
+soup_profile <- head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 100)
+write.csv(x=soup_profile, file="soupx_on_somules/soup_plex10_PC30.csv")
+
+adj.matrix  <- adjustCounts(soup.channel, roundToInt = T)
+DropletUtils:::write10xCounts("soupx_on_somules/soupX_plex10_som_filt", adj.matrix)
+
+plot1 <- FeaturePlot(srat, features = "Smp-335990")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+```
+
+```{r}
+filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex11/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex11/raw_feature_bc_matrix.h5",use.names = T)
+srat  <- CreateSeuratObject(counts = filt.matrix)
+srat
+soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
+soup.channel
+
+srat    <- SCTransform(srat, verbose = F)
+srat    <- RunPCA(srat, verbose = F)
+srat    <- RunUMAP(srat, dims = 1:30, verbose = F)
+srat    <- FindNeighbors(srat, dims = 1:30, verbose = F)
+srat    <- FindClusters(srat, verbose = T)
+DimPlot(srat, reduction = "umap", label = TRUE, label.size = 6 )
+ggsave("soupx_on_somules/plex11_PC30.pdf", width = 25, height = 15, units = c('cm'))
+
+meta    <- srat@meta.data
+umap    <- srat@reductions$umap@cell.embeddings
+soup.channel  <- setClusters(soup.channel, setNames(meta$seurat_clusters, rownames(meta)))
+soup.channel  <- setDR(soup.channel, umap)
+head(meta)
+
+soup.channel  <- autoEstCont(soup.channel)
+head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 20)
+soup_profile <- head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 100)
+write.csv(x=soup_profile, file="soupx_on_somules/soup_ple11_PC30.csv")
+
+adj.matrix  <- adjustCounts(soup.channel, roundToInt = T)
+DropletUtils:::write10xCounts("soupx_on_somules/soupX_plex11_som_filt", adj.matrix)
+
+plot1 <- FeaturePlot(srat, features = "Smp-163710")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+```
+
+```{r}
+filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex12/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex12/raw_feature_bc_matrix.h5",use.names = T)
+srat  <- CreateSeuratObject(counts = filt.matrix)
+srat
+soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
+soup.channel
+
+srat    <- SCTransform(srat, verbose = F)
+srat    <- RunPCA(srat, verbose = F)
+srat    <- RunUMAP(srat, dims = 1:30, verbose = F)
+srat    <- FindNeighbors(srat, dims = 1:30, verbose = F)
+srat    <- FindClusters(srat, verbose = T)
+DimPlot(srat, reduction = "umap", label = TRUE, label.size = 6 )
+ggsave("soupx_on_somules/plex12_PC30.pdf", width = 25, height = 15, units = c('cm'))
+
+meta    <- srat@meta.data
+umap    <- srat@reductions$umap@cell.embeddings
+soup.channel  <- setClusters(soup.channel, setNames(meta$seurat_clusters, rownames(meta)))
+soup.channel  <- setDR(soup.channel, umap)
+head(meta)
+
+soup.channel  <- autoEstCont(soup.channel)
+head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 20)
+soup_profile <- head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 100)
+write.csv(x=soup_profile, file="soupx_on_somules/soup_plex12_PC30.csv")
+
+adj.matrix  <- adjustCounts(soup.channel, roundToInt = T)
+DropletUtils:::write10xCounts("soupx_on_somules/soupX_plex12_som_filt", adj.matrix)
+
+plot1 <- FeaturePlot(srat, features = "Smp-163710")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+```
+
+```{r}
+filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex13/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex13/raw_feature_bc_matrix.h5",use.names = T)
+srat  <- CreateSeuratObject(counts = filt.matrix)
+srat
+soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
+soup.channel
+
+srat    <- SCTransform(srat, verbose = F)
+srat    <- RunPCA(srat, verbose = F)
+srat    <- RunUMAP(srat, dims = 1:30, verbose = F)
+srat    <- FindNeighbors(srat, dims = 1:30, verbose = F)
+srat    <- FindClusters(srat, verbose = T)
+DimPlot(srat, reduction = "umap", label = TRUE, label.size = 6 )
+ggsave("soupx_on_somules/plex13_PC30.pdf", width = 25, height = 15, units = c('cm'))
+
+meta    <- srat@meta.data
+umap    <- srat@reductions$umap@cell.embeddings
+soup.channel  <- setClusters(soup.channel, setNames(meta$seurat_clusters, rownames(meta)))
+soup.channel  <- setDR(soup.channel, umap)
+head(meta)
+
+soup.channel  <- autoEstCont(soup.channel)
+head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 20)
+soup_profile <- head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 100)
+write.csv(x=soup_profile, file="soupx_on_somules/soup_plex13_PC30.csv")
+
+adj.matrix  <- adjustCounts(soup.channel, roundToInt = T)
+DropletUtils:::write10xCounts("soupx_on_somules/soupX_plex13_som_filt", adj.matrix)
+
+plot1 <- FeaturePlot(srat, features = "Smp-163710")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+```
+
+```{r}
+filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex14/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex14/raw_feature_bc_matrix.h5",use.names = T)
+srat  <- CreateSeuratObject(counts = filt.matrix)
+srat
+soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
+soup.channel
+
+srat    <- SCTransform(srat, verbose = F)
+srat    <- RunPCA(srat, verbose = F)
+srat    <- RunUMAP(srat, dims = 1:30, verbose = F)
+srat    <- FindNeighbors(srat, dims = 1:30, verbose = F)
+srat    <- FindClusters(srat, verbose = T)
+DimPlot(srat, reduction = "umap", label = TRUE, label.size = 6 )
+ggsave("soupx_on_somules/plex14_PC30.pdf", width = 25, height = 15, units = c('cm'))
+
+meta    <- srat@meta.data
+umap    <- srat@reductions$umap@cell.embeddings
+soup.channel  <- setClusters(soup.channel, setNames(meta$seurat_clusters, rownames(meta)))
+soup.channel  <- setDR(soup.channel, umap)
+head(meta)
+
+soup.channel  <- autoEstCont(soup.channel)
+head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 20)
+soup_profile <- head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 100)
+write.csv(x=soup_profile, file="soupx_on_somules/soup_plex14_PC30.csv")
+
+adj.matrix  <- adjustCounts(soup.channel, roundToInt = T)
+DropletUtils:::write10xCounts("soupx_on_somules/soupX_plex14_som_filt", adj.matrix)
+
+plot1 <- FeaturePlot(srat, features = "Smp-163710")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+```
+
+```{r}
+filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex15/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex15/raw_feature_bc_matrix.h5",use.names = T)
+srat  <- CreateSeuratObject(counts = filt.matrix)
+srat
+soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
+soup.channel
+
+srat    <- SCTransform(srat, verbose = F)
+srat    <- RunPCA(srat, verbose = F)
+srat    <- RunUMAP(srat, dims = 1:30, verbose = F)
+srat    <- FindNeighbors(srat, dims = 1:30, verbose = F)
+srat    <- FindClusters(srat, verbose = T)
+DimPlot(srat, reduction = "umap", label = TRUE, label.size = 6 )
+ggsave("soupx_on_somules/plex15_PC30.pdf", width = 25, height = 15, units = c('cm'))
+
+meta    <- srat@meta.data
+umap    <- srat@reductions$umap@cell.embeddings
+soup.channel  <- setClusters(soup.channel, setNames(meta$seurat_clusters, rownames(meta)))
+soup.channel  <- setDR(soup.channel, umap)
+head(meta)
+
+soup.channel  <- autoEstCont(soup.channel)
+head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 20)
+soup_profile <- head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 100)
+write.csv(x=soup_profile, file="soupx_on_somules/soup_plex15_PC30.csv")
+
+adj.matrix  <- adjustCounts(soup.channel, roundToInt = T)
+DropletUtils:::write10xCounts("soupx_on_somules/soupX_plex15_som_filt", adj.matrix)
+
+plot1 <- FeaturePlot(srat, features = "Smp-163710")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+```
+
+```{r}
+filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex16/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex16/raw_feature_bc_matrix.h5",use.names = T)
+srat  <- CreateSeuratObject(counts = filt.matrix)
+srat
+soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
+soup.channel
+
+srat    <- SCTransform(srat, verbose = F)
+srat    <- RunPCA(srat, verbose = F)
+srat    <- RunUMAP(srat, dims = 1:30, verbose = F)
+srat    <- FindNeighbors(srat, dims = 1:30, verbose = F)
+srat    <- FindClusters(srat, verbose = T)
+DimPlot(srat, reduction = "umap", label = TRUE, label.size = 6 )
+ggsave("soupx_on_somules/plex16_PC30.pdf", width = 25, height = 15, units = c('cm'))
+
+meta    <- srat@meta.data
+umap    <- srat@reductions$umap@cell.embeddings
+soup.channel  <- setClusters(soup.channel, setNames(meta$seurat_clusters, rownames(meta)))
+soup.channel  <- setDR(soup.channel, umap)
+head(meta)
+
+soup.channel  <- autoEstCont(soup.channel)
+head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 20)
+soup_profile <- head(soup.channel$soupProfile[order(soup.channel$soupProfile$est, decreasing = T), ], n = 100)
+write.csv(x=soup_profile, file="soupx_on_somules/soup_plex16_PC30.csv")
+
+adj.matrix  <- adjustCounts(soup.channel, roundToInt = T)
+DropletUtils:::write10xCounts("soupx_on_somules/soupX_plex16_som_filt", adj.matrix)
+
+plot1 <- FeaturePlot(srat, features = "Smp-163710")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+```
+
+Investigating changes in expression
+Before proceeding let's have a look at what this has done. We can get a sense for what has been the most strongly decreased by looking at the fraction of cells that were non-zero now set to zero after correction.
+```{r}
+cntSoggy = rowSums(soup.channel$toc > 0)
+cntStrained = rowSums(adj.matrix > 0)
+mostZeroed = tail(sort((cntSoggy - cntStrained)/cntSoggy), n = 10)
+mostZeroed
+```
+
+Before proceeding let's have a look at what this has done. We can get a sense for what has been the most strongly decreased by looking at the fraction of cells that were non-zero now set to zero after correction.
+
+If on the other hand we focus on genes for which there is a quantitative difference,
+
+```{r}
+tail(sort(rowSums(soup.channel$toc > adj.matrix)/rowSums(soup.channel$toc > 0)), n = 20)
+```
+
+we find genes associated with metabolism and translation. This is often the case as mitochondrial genes are over represented in the background compared to cells, presumably as a result of the soup being generated from distressed cells.
+In plex 16 I found:
+
+MEG-32.1
+Group-specific protein
+n/a
+n/a
+MEG-8 family
+MEG 2.2
+n/a
+Saposin containing protein
+UPF0506 domain-containing protein
+Secreted protein
+
+```{r}
+plotChangeMap(soup.channel, adj.matrix, "Smp_343260")
+ggsave("soupx_on_somules/plex16_PC30-Smp_343260-aftersoupx.pdf", width = 25, height = 15, units = c('cm'))
+```
+
+```{r}
+p2 <- FeaturePlot(srat, features = "Smp-343260", pt.size = 1) + 
+      scale_color_gradientn(colours = paletteer_d("wesanderson::Zissou1")) + 
+      labs(x = "UMAP 1", y = "UMAP 2") + 
+      theme(axis.ticks = element_blank(), 
+            axis.text = element_blank())
+p2
+ggsave("soupx_on_somules/plex16_PC30-Smp_343260-expression.pdf", width = 25, height = 15, units = c('cm'))
+
+```
+
+

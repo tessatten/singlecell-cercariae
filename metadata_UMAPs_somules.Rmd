@@ -1,0 +1,76 @@
+---
+title: "metadata_UMAPs_somules"
+author: "T Attenborough"
+date: "2024-10-25"
+output: html_document
+---
+
+# loading libraries
+
+```{r}
+library(scDblFinder)
+library(SingleCellExperiment)
+library(Seurat) #Seurat v5
+library(patchwork)
+library(here)
+library(ggplot2)
+library(clustree)
+library(ggrepel)
+library(tidyseurat)
+library(RColorBrewer)
+library(ggpmisc)
+library(ggspectra)
+library(presto)
+library(BiocParallel)
+library(sceasy)
+library(scuttle)
+library(tidyverse)
+library(cluster)
+library(pheatmap)
+library(scater)
+library(paletteer)   # color palettes
+library(glmGamPoi)
+library(biomaRt)
+library(phateR)
+library(SCISSORS)
+library(dynamicTreeCut)
+library(scuttle)
+library(tidyverse)
+library(SoupX)
+library(paletteer)
+library(robustbase)
+```
+
+This saves today's date for later
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+```{r}
+somules <- readRDS(file = "/Users/ta13/R_git/final_somules/somules_25PC_res0_4_with_clusts.rds")
+```
+
+```{r}
+DimPlot(somules, reduction = "umap", group.by = "plex", shuffle = TRUE) #visulaises the UMAP
+ggsave("metadata_UMAPs_somules/somules_25PC_0.4res_plex_SCT.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "id", shuffle = TRUE) #visulaises the UMAP
+ggsave("metadata_UMAPs_somules/somules_25PC_0.4res__id_SCT.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "sex", shuffle = TRUE) #visulaises the UMAP
+ggsave("metadata_UMAPs_somules/somules_25PC_0.4res_sex_SCT.pdf")
+
+DimPlot(somules, reduction = "umap", group.by = "batch", shuffle = TRUE) #visulaises the UMAP
+ggsave("metadata_UMAPs_somules/somules_25PC_0.4res_batch_SCT.pdf")
+
+FeaturePlot(somules, features="percent.mt", label=TRUE)
+ggsave("metadata_UMAPs_somules/somules_25PC_0.4res_mt_SCT.pdf")
+
+FeaturePlot(somules, features="nCount_RNA", label=TRUE)
+ggsave("metadata_UMAPs_somules/somules_25PC_0.4res_UMIs_SCT.pdf")
+
+FeaturePlot(somules, features="nFeature_RNA", label=TRUE)
+ggsave("metadata_UMAPs_somules/somules_25PC_0.4res_genes_SCT.pdf")
+```
+
