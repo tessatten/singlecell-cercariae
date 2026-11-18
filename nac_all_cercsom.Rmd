@@ -1,0 +1,220 @@
+---
+title: "nac_all_cercsom"
+author: "T Attenborough"
+date: "2026-11-17"
+output: html_document
+---
+
+```{r}
+library(Seurat)
+library(Matrix)
+
+load_nac_sample <- function(sample_num) {
+
+  d <- file.path(
+    "/Users/teresa.attenborough/python_projects/kb-tools-mapping/mapping_outs",
+    paste0("output_FebTCSample", sample_num, "_nac"),
+    "counts_filtered"
+  )
+
+  mature <- readMM(file.path(d, "cells_x_genes.mature.mtx"))
+  nascent <- readMM(file.path(d, "cells_x_genes.nascent.mtx"))
+  ambiguous <- readMM(file.path(d, "cells_x_genes.ambiguous.mtx"))
+
+  barcodes <- readLines(file.path(d, "cells_x_genes.barcodes.txt"))
+
+  genes <- read.delim(
+    file.path(d, "cells_x_genes.genes.txt"),
+    header = FALSE
+  )
+
+  rownames(mature) <- barcodes
+  colnames(mature) <- genes$V1
+
+  rownames(nascent) <- barcodes
+  colnames(nascent) <- genes$V1
+
+  rownames(ambiguous) <- barcodes
+  colnames(ambiguous) <- genes$V1
+
+  mature <- t(mature)
+  nascent <- t(nascent)
+  ambiguous <- t(ambiguous)
+
+  seu <- CreateSeuratObject(
+    counts = mature,
+    project = paste0("Sample", sample_num, "_NAC")
+  )
+
+  seu[["nascent"]] <- CreateAssayObject(nascent)
+  seu[["ambiguous"]] <- CreateAssayObject(ambiguous)
+
+  seu$sample <- paste0("Sample", sample_num)
+
+  saveRDS(
+    seu,
+    file = paste0(
+      "nac/seurat_objects/seu_sample",
+      sample_num,
+      "_nac.rds"
+    )
+  )
+
+  seu
+}
+
+dir.create("nac/seurat_objects", recursive = TRUE, showWarnings = FALSE)
+
+nac_list <- lapply(1:16, load_nac_sample)
+names(nac_list) <- paste0("sample", 1:16)
+
+
+```
+
+
+
+
+```{r}
+seu_sample1  <- nac_list[[1]]
+seu_sample2  <- nac_list[[2]]
+seu_sample3  <- nac_list[[3]]
+seu_sample4  <- nac_list[[4]]
+seu_sample5  <- nac_list[[5]]
+seu_sample6  <- nac_list[[6]]
+seu_sample7  <- nac_list[[7]]
+seu_sample8  <- nac_list[[8]]
+seu_sample9  <- nac_list[[9]]
+seu_sample10 <- nac_list[[10]]
+seu_sample11 <- nac_list[[11]]
+seu_sample12 <- nac_list[[12]]
+seu_sample13 <- nac_list[[13]]
+seu_sample14 <- nac_list[[14]]
+seu_sample15 <- nac_list[[15]]
+seu_sample16 <- nac_list[[16]]
+```
+
+```{r}
+seu_names <- paste0("seu_sample", 1:16)
+layers <- c("RNA", "nascent", "ambiguous")
+
+summary_wide <- do.call(
+  rbind,
+  lapply(seu_names, function(sample_name) {
+
+    seu <- get(sample_name)
+
+    totals <- sapply(layers, function(x) {
+      sum(LayerData(seu, assay = x, layer = "counts"))
+    })
+
+    pct <- 100 * totals / sum(totals)
+
+    data.frame(
+      sample = sample_name,
+      RNA_counts = totals["RNA"],
+      nascent_counts = totals["nascent"],
+      ambiguous_counts = totals["ambiguous"],
+      RNA_pct = pct["RNA"],
+      nascent_pct = pct["nascent"],
+      ambiguous_pct = pct["ambiguous"],
+      row.names = NULL
+    )
+  })
+)
+
+write.csv(
+  summary_wide,
+  "nac_layer_percentages.csv",
+  row.names = FALSE
+)
+
+summary_wide
+```
+
+```{r}
+for (i in 1:16) {
+  seu <- get(paste0("seu_sample", i))
+
+  seu[["ambiguous"]] <- NULL
+
+  assign(paste0("seu_sample", i), seu)
+}
+```
+
+```{r}
+layers <- c("RNA", "nascent")
+
+summary_wide <- do.call(
+  rbind,
+  lapply(seu_names, function(sample_name) {
+
+    seu <- get(sample_name)
+
+    totals <- sapply(layers, function(x) {
+      sum(LayerData(seu, assay = x, layer = "counts"))
+    })
+
+    pct <- 100 * totals / sum(totals)
+
+    data.frame(
+      sample = sample_name,
+      RNA_counts = totals["RNA"],
+      nascent_counts = totals["nascent"],
+      RNA_pct = pct["RNA"],
+      nascent_pct = pct["nascent"],
+      row.names = NULL
+    )
+  })
+)
+
+write.csv(
+  summary_wide,
+  "nac_layer_percentages_noambig.csv",
+  row.names = FALSE
+)
+
+summary_wide
+```
+
+
+```{r}
+seu_sample1 <- readRDS(
+  "nac/seurat_objects/seu_sample1_nac.rds"
+)
+```
+
+
+```{r}
+for (i in 1:16) {
+
+  seu <- nac_list[[i]]
+
+  write.csv(
+    seu@meta.data,
+    file = paste0(
+      "nac/csv/sample",
+      i,
+      "_meta.csv"
+    )
+  )
+
+  write.csv(
+    t(as.matrix(LayerData(seu, assay = "RNA", layer = "counts"))),
+    file = paste0(
+      "nac/csv/sample",
+      i,
+      "_mature.csv"
+    )
+  )
+
+  write.csv(
+    t(as.matrix(LayerData(seu, assay = "nascent", layer = "counts"))),
+    file = paste0(
+      "nac/csv/sample",
+      i,
+      "_nascent.csv"
+    )
+  )
+}
+```
+
