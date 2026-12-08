@@ -1,0 +1,854 @@
+---
+title: "nromalise_the_downsmple"
+author: "T Attenborough"
+date: "2026-12-08"
+output: html_document
+---
+
+```{r}
+library(myTAI)
+library(Seurat) #Seurat v5
+library(tidyverse)
+library(patchwork)
+```
+
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+
+```{r}
+miracidia_tai <- read.csv("/Users/teresa.attenborough/r_projects/tai_analyses/tai_with_metadata_miracidia.csv", stringsAsFactors = FALSE, header = TRUE)
+cerc_som_tai <- read.csv("/Users/teresa.attenborough/r_projects/tai_analyses/tai_with_metadata_cerc_som.csv", stringsAsFactors = TRUE, header = TRUE)
+adult_tai <- read.csv("/Users/teresa.attenborough/r_projects/tai_analyses/tai_with_metadata_adults.csv", stringsAsFactors = TRUE, header = TRUE)
+```
+
+```{r}
+tai_df <- rbind(miracidia_tai, cerc_som_tai, adult_tai)
+
+tai_df$TAI <- tai_df$myTAI
+
+
+tai_full_stage <- tai_df %>%
+  group_by(stage) %>%
+  summarise(
+    n_cells = n(),
+    mean_TAI = mean(TAI, na.rm = TRUE),
+    median_TAI = median(TAI, na.rm = TRUE),
+    sd_TAI = sd(TAI, na.rm = TRUE),
+    .groups = "drop"
+  )
+tai_full_stage
+tai_stage
+```
+
+First, look at the sample distributions
+```{r}
+library(ggplot2)
+
+ggplot(tai_df, aes(x = nCount_RNA, fill = stage)) +
+  geom_density(alpha = 0.4) +
+  scale_x_log10() +
+  facet_wrap(~ stage, scales = "free_y") +
+  theme_minimal()
+
+tai_df %>%
+  group_by(stage) %>%
+  summarise(
+    n_cells = n(),
+    median = median(nCount_RNA),
+    q25 = quantile(nCount_RNA, 0.25),
+    q10 = quantile(nCount_RNA, 0.10),
+    min = min(nCount_RNA)
+  )
+```
+
+Now, try the lowest UMI count
+```{r}
+
+target_depth <- min(tai_df$nCount_RNA, na.rm = TRUE)
+
+target_depth  
+```
+
+The lowest is 501
+
+How many cells will I lose doing this?
+```{r}
+tai_df %>%
+  group_by(stage) %>%
+  summarise(
+    total_cells  = n(),
+    below_target = sum(nCount_RNA < target_depth),
+    pct_excluded = 100 * below_target / total_cells
+  )
+```
+
+```{r}
+cerc.som.integrated <- readRDS(file = "/Users/teresa.attenborough/r_projects/cerc.som.integrated_v10_final.rds")
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+cerc.som.integrated <- JoinLayers(cerc.som.integrated)
+cerc.som.integrated$stage_JUNE_ID <- Idents(cerc.som.integrated)
+table(cerc.som.integrated$stage_JUNE_ID)
+
+library(scuttle)   # or DropletUtils, same function
+
+# extract raw counts matrix directly (Seurat v5 syntax)
+raw_counts <- GetAssayData(cerc.som.integrated, assay = "RNA", layer = "counts")
+# raw_counts <- GetAssayData(seurat_obj, assay = "RNA", slot = "counts")
+
+# downsample the matrix itself
+# per-cell proportion needed to reach target_depth from each cell's own total
+prop_target <- target_depth / colSums(raw_counts)
+prop_target[prop_target > 1] <- 1   # cap at 1 for cells already below target (can't go higher)
+
+ds_counts <- downsampleMatrix(raw_counts, prop = prop_target, bycol = TRUE)
+# put it back into a new assay so your original counts stay untouched
+cerc.som.integrated[["RNA_downsampled"]] <- CreateAssayObject(counts = ds_counts)
+DefaultAssay(cerc.som.integrated) <- "RNA_downsampled"
+cerc.som.integrated <- NormalizeData(
+  cerc.som.integrated,
+  assay = "RNA_downsampled",
+  normalization.method = "LogNormalize",
+  scale.factor = 10000
+)
+
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+
+#Extract expression matrix
+expr_matrix <- GetAssayData(
+  cerc.som.integrated,
+  assay = "RNA_downsampled",
+  layer = "data"
+)
+
+expr_matrix <- as.matrix(expr_matrix)#Convert phylostratum to factor and make named vector
+phylostrata_vec <- factor(phylostrata$Stratum, 
+                          levels = sort(unique(phylostrata$Stratum)))
+names(phylostrata_vec) <- phylostrata$GeneID
+
+#Subset to common genes
+common_genes <- intersect(rownames(expr_matrix), names(phylostrata_vec))
+expr_matrix <- expr_matrix[common_genes, , drop = FALSE]
+phylostrata_vec <- phylostrata_vec[common_genes]
+names(phylostrata_vec) <- common_genes
+
+if(length(common_genes) == 0){
+  stop("No genes matched between Seurat and phylostrata table")
+}
+
+#Extract cluster names from Seurat object
+metadata_df <- data.frame(cerc.som.integrated@meta.data)
+rownames(metadata_df) <- colnames(expr_matrix)
+metadata_df <- metadata_df[colnames(expr_matrix), , drop = FALSE]
+
+#Create myTAI scPhyloExpressionSet
+phyex_set <- myTAI::ScPhyloExpressionSet_from_matrix(
+  expression_matrix = expr_matrix,
+  strata = phylostrata_vec,
+  metadata = metadata_df
+)
+phyex_set@selected_idents <- "stage_JUNE_ID"
+
+#Check the myTAI object was made correctly
+phyex_set
+str(phyex_set)
+
+myTAI::plot_signature(phyex_set)
+
+myTAI <- phyex_set@TXI_sample
+
+myTAI <- as.data.frame(myTAI)
+myTAI$cell_id <- rownames(myTAI)
+
+seurat_meta <- cerc.som.integrated@meta.data
+seurat_meta$cell_id <- rownames(seurat_meta)
+
+merged_df <- merge(myTAI, seurat_meta, by = "cell_id")
+
+myTAI$stage <- seurat_meta$stage
+myTAI$JUNE_ID <- seurat_meta$JUNE_ID
+myTAI$stage_JUNE_ID <- seurat_meta$stage_JUNE_ID
+myTAI$sex <- seurat_meta$sex
+myTAI$sorting <- seurat_meta$batch
+myTAI$sample <- seurat_meta$plex
+myTAI$nCount_RNA <- seurat_meta$nCount_RNA
+myTAI$nFeature_RNA <- seurat_meta$nFeature_RNA
+myTAI$percent.mt <- seurat_meta$percent.mt
+
+myTAI$umi_per_cell <- Matrix::colSums(
+  GetAssayData(cerc.som.integrated, assay = "RNA_downsampled", layer = "counts")
+)
+write.csv(myTAI, "tai_with_metadata_cerc_som_downsample_to_median_counts_501_normalise.csv", row.names = FALSE)
+plot1 <- myTAI::plot_signature(phyex_set)
+plot1+ theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))
+ggsave("myTAI_all/downsample_and_counts/myTAI_plot_signature_cerc-som_downsample_to_median_counts_501_normalise.pdf")
+```
+
+```{r}
+miracidia <- readRDS(file = "/Users/teresa.attenborough/r_projects/run1.combined.v10_integrated_55.rds")
+DefaultAssay(miracidia) <- "integrated"
+miracidia <- RenameIdents(object = miracidia, 
+                               "0" = "Muscle 1",
+                               "1" = "Stem C",
+                               "2" = "Stem D",
+                               "3" = "Stem F",
+                               "4" = "Stem A",
+                               "5" = "Stem B",
+                               "6" = "Neuron 1",
+                               "7" = "Muscle 2",
+                               "8" = "Neuron 4",
+                               "9" = "Parenchyma 1",
+                               "10" = "Stem E",
+                               "11" = "Parenchyma 2",
+                               "12" = "Protonephridia",
+                               "13" = "Tegument",
+                               "14" = "Neuron 2",
+                               "15" = "Neuron 5",
+                               "16" = "Stem G",
+                               "17" = "Ciliary plate", 
+                              "18" = "Neuron 3")
+
+
+miracidia[["merged_ID"]] <- Idents(object = miracidia)
+miracidia[["may.ident"]] <- Idents(object = miracidia)
+
+
+miracidia = UpdateSeuratObject(object = miracidia)
+# 1. Downsample counts in place (thins cells that were above target; leaves
+#    cells already below target untouched)
+library(scuttle)   # or DropletUtils, same function
+
+# extract raw counts matrix directly (Seurat v5 syntax)
+raw_counts <- GetAssayData(miracidia, assay = "RNA", layer = "counts")
+# raw_counts <- GetAssayData(seurat_obj, assay = "RNA", slot = "counts")
+
+# downsample the matrix itself
+# per-cell proportion needed to reach target_depth from each cell's own total
+prop_target <- target_depth / colSums(raw_counts)
+prop_target[prop_target > 1] <- 1   # cap at 1 for cells already below target (can't go higher)
+
+ds_counts <- downsampleMatrix(raw_counts, prop = prop_target, bycol = TRUE)
+# put it back into a new assay so your original counts stay untouched
+miracidia[["RNA_downsampled"]] <- CreateAssayObject(counts = ds_counts)
+DefaultAssay(miracidia) <- "RNA_downsampled"
+miracidia <- NormalizeData(
+  miracidia,
+  assay = "RNA_downsampled",
+  normalization.method = "LogNormalize",
+  scale.factor = 10000
+)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+expr_matrix <- GetAssayData(
+  miracidia,
+  assay = "RNA_downsampled",
+  layer = "data"
+)
+
+expr_matrix <- as.matrix(expr_matrix)#Convert phylostratum to factor and make named vector
+#Convert phylostratum to factor and make named vector
+phylostrata_vec <- factor(phylostrata$Stratum, 
+                          levels = sort(unique(phylostrata$Stratum)))
+names(phylostrata_vec) <- phylostrata$GeneID
+
+#Subset to common genes
+common_genes <- intersect(rownames(expr_matrix), names(phylostrata_vec))
+expr_matrix <- expr_matrix[common_genes, , drop = FALSE]
+phylostrata_vec <- phylostrata_vec[common_genes]
+names(phylostrata_vec) <- common_genes
+
+if(length(common_genes) == 0){
+  stop("No genes matched between Seurat and phylostrata table")
+}
+
+#Extract cluster names from Seurat object
+metadata_df <- data.frame(miracidia@meta.data)
+rownames(metadata_df) <- colnames(expr_matrix)
+metadata_df <- metadata_df[colnames(expr_matrix), , drop = FALSE]
+
+#Create myTAI scPhyloExpressionSet
+phyex_set <- myTAI::ScPhyloExpressionSet_from_matrix(
+  expression_matrix = expr_matrix,
+  strata = phylostrata_vec,
+  metadata = metadata_df
+)
+phyex_set@selected_idents <- "merged_ID"
+
+#Check the myTAI object was made correctly
+phyex_set
+str(phyex_set)
+
+myTAI::plot_signature(phyex_set)
+
+myTAI <- phyex_set@TXI_sample
+
+myTAI <- as.data.frame(myTAI)
+myTAI$cell_id <- rownames(myTAI)
+
+seurat_meta <- miracidia@meta.data
+seurat_meta$cell_id <- rownames(seurat_meta)
+
+merged_df <- merge(myTAI, seurat_meta, by = "cell_id")
+
+myTAI$stage <- "miracidia"
+myTAI$JUNE_ID <- seurat_meta$merged_ID
+myTAI$stage_JUNE_ID <- paste(myTAI$stage, seurat_meta$merged_ID, sep=" ")
+myTAI$sex <- "mixed"
+myTAI$sorting <- seurat_meta$type
+myTAI$sample <- seurat_meta$plex
+myTAI$nCount_RNA <- seurat_meta$nCount_RNA
+myTAI$nFeature_RNA <- seurat_meta$nFeature_RNA
+myTAI$percent.mt <- seurat_meta$percent.mt
+
+myTAI$umi_per_cell <- Matrix::colSums(
+  GetAssayData(miracidia, assay = "RNA_downsampled", layer = "counts")
+)
+write.csv(myTAI, "tai_with_metadata_miracidia_downsample_to_median_counts_501_normalise.csv", row.names = FALSE)
+
+
+ds_depths <- colSums(GetAssayData(miracidia, assay = "RNA_downsampled", layer = "counts"))
+
+summary(ds_depths)
+target_depth
+
+hist(ds_depths, breaks = 100)
+abline(v = target_depth, col = "red", lwd = 2)
+
+sum(ds_depths > target_depth * 1.05) 
+
+plot1 <- myTAI::plot_signature(phyex_set)
+plot1
+
+
+ggsave("myTAI_all/downsample_and_counts/myTAI_plot_signature_mira_downsample_counts_501_normalise.pdf")
+```
+
+```{r}
+adults <- readRDS(file = "/Users/teresa.attenborough/r_projects/Adults.integrated.predicted.id.res5.1.CLUSTERS.rds")
+
+
+adults$merged_ID <- adults@active.ident
+
+adults[["RNA"]] <- JoinLayers(adults[["RNA"]])
+
+library(scuttle)   # or DropletUtils, same function
+
+# extract raw counts matrix directly (Seurat v5 syntax)
+raw_counts <- GetAssayData(adults, assay = "RNA", layer = "counts")
+# raw_counts <- GetAssayData(seurat_obj, assay = "RNA", slot = "counts")
+
+# downsample the matrix itself
+# per-cell proportion needed to reach target_depth from each cell's own total
+prop_target <- target_depth / colSums(raw_counts)
+prop_target[prop_target > 1] <- 1   # cap at 1 for cells already below target (can't go higher)
+
+ds_counts <- downsampleMatrix(raw_counts, prop = prop_target, bycol = TRUE)
+# put it back into a new assay so your original counts stay untouched
+adults[["RNA_downsampled"]] <- CreateAssayObject(counts = ds_counts)
+DefaultAssay(adults) <- "RNA_downsampled"
+adults <- NormalizeData(
+  adults,
+  assay = "RNA_downsampled",
+  normalization.method = "LogNormalize",
+  scale.factor = 10000
+)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Extract expression matrix
+expr_matrix <- GetAssayData(
+  adults,
+  assay = "RNA_downsampled",
+  layer = "data"
+)
+
+expr_matrix <- as.matrix(expr_matrix)#Convert phylostratum to factor and make named vectorphylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+#Convert phylostratum to factor and make named vector
+phylostrata_vec <- factor(phylostrata$Stratum, 
+                          levels = sort(unique(phylostrata$Stratum)))
+names(phylostrata_vec) <- phylostrata$GeneID
+
+#Subset to common genes
+common_genes <- intersect(rownames(expr_matrix), names(phylostrata_vec))
+expr_matrix <- expr_matrix[common_genes, , drop = FALSE]
+phylostrata_vec <- phylostrata_vec[common_genes]
+names(phylostrata_vec) <- common_genes
+
+if(length(common_genes) == 0){
+  stop("No genes matched between Seurat and phylostrata table")
+}
+
+dim(expr_matrix)
+
+#Extract cluster names from Seurat object
+metadata_df <- data.frame(adults@meta.data)
+rownames(metadata_df) <- colnames(expr_matrix)
+metadata_df <- metadata_df[colnames(expr_matrix), , drop = FALSE]
+
+#Create myTAI scPhyloExpressionSet
+phyex_set <- myTAI::ScPhyloExpressionSet_from_matrix(
+  expression_matrix = expr_matrix,
+  strata = phylostrata_vec,
+  metadata = metadata_df
+)
+phyex_set@selected_idents <- "merged_ID"
+
+#Check the myTAI object was made correctly
+phyex_set
+str(phyex_set)
+
+myTAI <- phyex_set@TXI_sample
+
+myTAI <- as.data.frame(myTAI)
+myTAI$cell_id <- rownames(myTAI)
+
+seurat_meta <- adults@meta.data
+seurat_meta$cell_id <- rownames(seurat_meta)
+
+merged_df <- merge(myTAI, seurat_meta, by = "cell_id")
+
+myTAI$stage <- "adults"
+myTAI$JUNE_ID <- seurat_meta$merged_ID
+myTAI$stage_JUNE_ID <- paste(myTAI$stage, seurat_meta$merged_ID, sep=" ")
+myTAI$sex <- seurat_meta$sex
+myTAI$sorting <- "sorted"
+myTAI$sample <- seurat_meta$orig.ident
+myTAI$nCount_RNA <- seurat_meta$nCount_RNA
+myTAI$nFeature_RNA <- seurat_meta$nFeature_RNA
+myTAI$percent.mt <- seurat_meta$percent.mt
+myTAI$umi_per_cell <- Matrix::colSums(
+  GetAssayData(adults, assay = "RNA_downsampled", layer = "counts")
+)
+write.csv(myTAI, "tai_with_metadata_adults_downsample_to_median_counts_501_normalise.csv", row.names = FALSE)
+plot1 <- myTAI::plot_signature(phyex_set)
+plot1+ theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))
+
+ggsave("myTAI_all/downsample_and_counts/myTAI_plot_signature_adults_downsample_to_median_counts_501_normalise.pdf")
+```
+
+```{r}
+miracidia_tai <- read.csv("/Users/teresa.attenborough/r_projects/tai_analyses/tai_with_metadata_miracidia_downsample_to_median_counts_501_normalise.csv", stringsAsFactors = FALSE, header = TRUE)
+cerc_som_tai <- read.csv("/Users/teresa.attenborough/r_projects/tai_analyses/tai_with_metadata_cerc_som_downsample_to_median_counts_501_normalise.csv", stringsAsFactors = TRUE, header = TRUE)
+adult_tai <- read.csv("/Users/teresa.attenborough/r_projects/tai_analyses/tai_with_metadata_adults_downsample_to_median_counts_501_normalise.csv", stringsAsFactors = TRUE, header = TRUE)
+```
+
+```{r}
+tai_df <- rbind(miracidia_tai, cerc_som_tai, adult_tai)
+
+tai_df$TAI <- tai_df$myTAI
+
+table(tai_df$umi_per_cell)
+subsampled_tai_df <- tai_df
+```
+
+```{r}
+library(dplyr)
+library(ggplot2)
+
+stage_order <- c("miracidia", "cercariae", "somules", "adults")
+
+# 1. Clean types first
+tai_df$stage <- as.character(tai_df$stage)
+tai_df$JUNE_ID <- as.character(trimws(tai_df$JUNE_ID))
+
+# 2. Set stage as a properly leveled factor
+tai_df$stage <- factor(tai_df$stage, levels = stage_order)
+
+# 3. Rebuild composite_id fresh (drop any stale version first)
+tai_df$composite_id <- NULL
+tai_df$composite_id <- paste(tai_df$stage, tai_df$JUNE_ID, sep = "_")
+
+# 4. NOW compute composite_order — only once, from the freshly-built composite_id
+composite_order <- tai_df %>%
+  distinct(stage, JUNE_ID, composite_id) %>%
+  arrange(stage, JUNE_ID) %>%
+  pull(composite_id)
+
+# 5. Sanity checks
+composite_order
+sum(duplicated(composite_order))  # should be 0
+
+# 6. Apply the order as factor levels on composite_id itself
+tai_df$composite_id <- factor(tai_df$composite_id, levels = composite_order)
+
+cluster_positions <- data.frame(
+  composite_id = composite_order,
+  x = seq_along(composite_order)
+)
+
+boundaries <- tai_df %>%
+  distinct(stage, composite_id) %>%
+  left_join(cluster_positions, by = "composite_id") %>%
+  group_by(stage) %>%
+  summarise(max_x = max(x), .groups = "drop") %>%
+  filter(stage != tail(stage_order, 1)) %>%
+  mutate(boundary_x = max_x + 0.5)
+
+cluster_summary <- tai_df %>%
+  group_by(composite_id) %>%
+  summarise(mean_TAI = mean(TAI, na.rm = TRUE), .groups = "drop")
+
+stage_colors <- c(
+  miracidia   = "#4E79A7",
+  cercariae   = "#E15759",
+  somules     = "#F28E2B",
+  adults      = "#59A14F"
+)
+
+# Relabel x-axis back to plain cluster names
+axis_labels <- tai_df %>%
+  distinct(composite_id, JUNE_ID) %>%
+  { setNames(as.character(.$JUNE_ID), .$composite_id) }
+
+ggplot() +
+  geom_vline(data = boundaries, aes(xintercept = boundary_x),
+             linetype = "dashed", color = "grey50", linewidth = 0.4) +
+  geom_violin(data = tai_df, aes(x = composite_id, y = TAI, fill = stage),
+              scale = "width", alpha = 0.5, color = NA, trim = TRUE) +
+  geom_jitter(data = tai_df, aes(x = composite_id, y = TAI),
+              width = 0.15, size = 0.4, alpha = 0.2, color = "grey20") +
+  geom_line(data = cluster_summary, aes(x = composite_id, y = mean_TAI, group = 1),
+            color = "black", linewidth = 0.8) +
+  geom_point(data = cluster_summary, aes(x = composite_id, y = mean_TAI),
+             color = "black", size = 1.8) +
+  scale_x_discrete(labels = axis_labels) +
+  scale_fill_manual(values = stage_colors) +
+  theme_minimal(base_size = 13) +
+  theme(axis.text.x = element_text(angle = 90, hjust = 1, vjust = 0.5), legend.title = element_blank()) +
+  labs(x = "Cluster", y = "TAI", fill = "Stage")
+
+ggsave("myTAI_all/downsample_and_counts/myTAI_all_clusters_TAI_fromcounts_501_normalise.pdf", width = 60, height = 30, units = c('cm'))
+
+
+
+```
+
+```{r}
+library(dplyr)
+
+tai_stage <- tai_df %>%
+  group_by(stage) %>%
+  summarise(
+    n_cells = n(),
+    mean_TAI = mean(TAI, na.rm = TRUE),
+    median_TAI = median(TAI, na.rm = TRUE),
+    sd_TAI = sd(TAI, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+tai_stage
+
+library(tidyr)
+library(ggplot2)
+
+plot_df <- tai_stage %>%
+  select(stage, mean_TAI, median_TAI) %>%
+  pivot_longer(
+    cols = c(mean_TAI, median_TAI),
+    names_to = "summary",
+    values_to = "TAI"
+  )
+
+ggplot(plot_df,
+       aes(stage, TAI, colour = summary, group = summary)) +
+  geom_point(size = 3) +
+  geom_line() +
+  theme_bw() +
+  labs(
+    y = "TAI",
+    x = "",
+    colour = ""
+  )
+
+ggplot(
+  tai_df,
+  aes(stage, TAI, fill = stage)
+) +
+  geom_violin(scale = "width") +
+  geom_boxplot(
+    width = 0.1,
+    outlier.size = 0.2
+  ) +
+  scale_fill_manual(values = stage_colors) +
+  theme_bw()
+ggsave("myTAI_all/downsample_and_counts/myTAI_all_clusters_mean_and_med_501_distributions_normalise.pdf")
+
+tai_stage <- tai_df %>%
+  group_by(stage) %>%
+  summarise(
+    n = n(),
+    mean_TAI = mean(TAI, na.rm = TRUE),
+    median_TAI = median(TAI, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+stage_colors <- c(
+  miracidia = "#4E79A7",
+  cercariae = "#E15759",
+  somules = "#F28E2B",
+  adults = "#59A14F"
+)
+
+ggplot(tai_stage,
+       aes(y = forcats::fct_relevel(
+         stage,
+         "miracidia","cercariae","somules","adults"
+       ))) +
+
+  geom_segment(
+    aes(x = median_TAI,
+        xend = mean_TAI,
+        yend = stage),
+    colour = "grey70",
+    linewidth = 1.2
+  ) +
+
+  geom_point(
+    aes(x = mean_TAI,
+        fill = stage),
+    shape = 21,
+    size = 4,
+    colour = "black"
+  ) +
+
+  geom_point(
+    aes(x = median_TAI,
+        colour = stage),
+    size = 4
+  ) +
+
+  scale_fill_manual(values = stage_colors) +
+  scale_colour_manual(values = stage_colors) +
+
+  labs(
+    x = "Transcriptome Age Index (TAI)",
+    y = NULL
+  ) +
+
+  theme_bw(base_size = 14) +
+  theme(
+    legend.position = "none"
+  )
+ggsave("myTAI_all/downsample_and_counts/myTAI_all_clusters_mean_and_med_501_normalise.pdf", width = 60, height = 30, units = c('cm'))
+write.csv(tai_stage, "tai_with_metadata_downsamplesummary_501_normalise.csv", row.names = FALSE)
+
+```
+
+```{r}
+tai_cluster <- tai_df %>%
+  group_by(stage, JUNE_ID) %>%
+  summarise(
+    n_cells = n(),
+    mean_TAI = mean(TAI, na.rm = TRUE),
+    median_TAI = median(TAI, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+tai_cluster
+write.csv(tai_cluster, "tai_with_metadata_downsamplesummary_501_clusters_normalise.csv", row.names = FALSE)
+
+ggplot(
+  tai_cluster,
+  aes(stage, mean_TAI,
+      colour = JUNE_ID,
+      group = JUNE_ID)
+) +
+  geom_point() +
+  geom_line() +
+  theme_bw() +
+  labs(
+    y = "Mean TAI",
+    colour = "Cluster"
+  )
+
+ggplot(
+  tai_cluster,
+  aes(stage, median_TAI,
+      colour = JUNE_ID,
+      group = JUNE_ID)
+) +
+  geom_point() +
+  geom_line() +
+  theme_bw() +
+  labs(
+    y = "Median TAI",
+    colour = "Cluster"
+  )
+```
+
+```{r}
+tai_stage_fromclust <- tai_cluster %>%
+  group_by(stage) %>%
+  summarise(
+    n_clusters = n(),
+    mean_cluster_mean = mean(mean_TAI, na.rm = TRUE),
+    median_cluster_mean = median(mean_TAI, na.rm = TRUE),
+    sd_cluster_mean = sd(mean_TAI, na.rm = TRUE),
+
+    mean_cluster_median = mean(median_TAI, na.rm = TRUE),
+    median_cluster_median = median(median_TAI, na.rm = TRUE),
+    sd_cluster_median = sd(median_TAI, na.rm = TRUE),
+
+    .groups = "drop"
+  )
+
+tai_stage_fromclust
+write.csv(tai_stage_fromclust, "tai_with_metadata_downsamplesummary_501_fromclust_normalise.csv", row.names = FALSE)
+
+```
+
+```{r}
+library(tidyr)
+
+plot_df <- tai_stage_fromclust %>%
+  select(
+    stage,
+    mean_cluster_mean,
+    mean_cluster_median,
+    sd_cluster_mean,
+    sd_cluster_median
+  ) %>%
+  pivot_longer(
+    cols = c(mean_cluster_mean, mean_cluster_median),
+    names_to = "metric",
+    values_to = "TAI"
+  ) %>%
+  mutate(
+    SD = ifelse(
+      metric == "mean_cluster_mean",
+      sd_cluster_mean,
+      sd_cluster_median
+    )
+  )
+
+stage_colors <- c(
+  miracidia = "#4E79A7",
+  cercariae = "#E15759",
+  somules = "#F28E2B",
+  adults = "#59A14F"
+)
+
+ggplot(
+  plot_df,
+  aes(stage, TAI, group = metric)
+) +
+  geom_line(colour = "grey40") +
+  geom_point(
+    aes(fill = stage, shape = metric),
+    size = 4,
+    colour = "black"
+  ) +
+  geom_errorbar(
+    aes(ymin = TAI - SD,
+        ymax = TAI + SD),
+    width = 0.15
+  ) +
+  scale_fill_manual(values = stage_colors) +
+  scale_shape_manual(
+    values = c(21, 24),
+    labels = c(
+      "Mean of cluster means",
+      "Mean of cluster medians"
+    )
+  ) +
+  theme_bw(base_size = 14) +
+  labs(
+    x = NULL,
+    y = "TAI",
+    shape = NULL
+  )
+```
+
+```{r}
+ggplot(
+  tai_cluster,
+  aes(stage, mean_TAI, colour = stage)
+) +
+  geom_jitter(width = 0.15, size = 2) +
+  stat_summary(
+    fun = mean,
+    geom = "point",
+    size = 5,
+    colour = "black"
+  ) +
+  stat_summary(
+    fun = mean,
+    geom = "line",
+    aes(group = 1),
+    colour = "black"
+  ) +
+  scale_colour_manual(values = stage_colors) +
+  theme_bw(base_size = 14) +
+  labs(
+    y = "Subsampled cluster mean TAI",
+    x = NULL
+  )
+ggsave("myTAI_all/downsample_and_counts/myTAI_all_clusters_mean_byclust_501_distributions_normalise.pdf")
+
+```
+
+```{r}
+tai_stage_fromclust_median <- tai_cluster %>%
+  group_by(stage) %>%
+  summarise(
+    n_clusters = n(),
+    mean_cluster_median = mean(median_TAI, na.rm = TRUE),
+    median_cluster_median = median(median_TAI, na.rm = TRUE),
+    sd_cluster_median = sd(median_TAI, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+ggplot(
+  tai_cluster,
+  aes(stage, median_TAI, colour = stage)
+) +
+  geom_jitter(width = 0.15, size = 2) +
+
+  stat_summary(
+    fun = median,
+    geom = "point",
+    size = 5,
+    colour = "black"
+  ) +
+
+  stat_summary(
+    fun = median,
+    geom = "line",
+    aes(group = 1),
+    colour = "black"
+  ) +
+
+  scale_colour_manual(values = stage_colors) +
+
+  theme_bw(base_size = 14) +
+
+  labs(
+    y = "Subsampled cluster median TAI",
+    x = NULL
+  )
+ggsave("myTAI_all/downsample_and_counts/myTAI_all_clusters_median_byclust_501_distributions_normalise.pdf")
+
+```
+
