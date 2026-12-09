@@ -57,12 +57,12 @@ Run this chunk to import the data. The URL specifies where to find the data file
 If you've put the downloaded file in your working directory, you can simply use the chunk below to import:
 *Tip: open speech marks, and press tab to open up a file explorer within RStudio*
 ```{r}
-cercariae <- readRDS(file = "cercariae_26PC.rds")
+cercariae <- readRDS(file = "cercariae_26PC_with_finalclusts.rds")
 ```
 
 Tip: if your file is somewhere other than your working directory, supply the path like this (remove the hash symbol and type in your own path if you want to use this chunk)
 ```{r}
-#cercariae <- readRDS(file = "/Users/ta13/R_git/final_cercariae/cercariae_26PC.rds")
+#cercariae <- readRDS(file = "final_cercariae/cercariae_26PC_with_finalclusts.rds")
 ```
 
 This object has two assay 'layers'
@@ -71,35 +71,36 @@ This object has two assay 'layers'
 
 We are currently using 26PCs and 0.6 resolution, and these are the current labels. You can edit before you run this chunk. Run this to add the current 26PCs and 0.6res annotation.
 
-If we've changed the labels, feel free to edit them here before you run this code chunk!
+If yiou want to change the labels, feel free to edit them here before you run this code chunk!
 ```{r}
+Idents(cercariae) <- cercariae@meta.data$SCT_snn_res.0.6
 cercariae <- RenameIdents(object = cercariae, 
                                "0" = "Neuron 1",
-                          "1" = "Muscle 1",
+                          "1" = "Body circ. muscles",
                           "2" = "Ambiguous",
-                          "3" = "Muscle 1",
-                          "4" = "Muscle 2",
-                          "5" = "Muscle 3",
-                          "6" = "Tegument 1",
+                          "3" = "Body circ. muscles",
+                          "4" = "Tail circ. & long. muscles",
+                          "5" = "Body long. muscles",
+                          "6" = "Body tegument",
                           "7" = "Parenchyma",
-                          "8" = "Neuron 2",
-                          "9" = "Protonephridia",
-                          "10" = "Neuron 3",
-                          "11" = "Muscle 3",
-                          "12" = "Cerc-specific 1",
+                          "8" = "Cornifelin+ neurons",
+                          "9" = "Flame cells",
+                          "10" = "STK+ neurons",
+                          "11" = "Body long. muscles",
+                          "12" = "Tail protonephridial tubules",
                           "13" = "Stem",
-                          "14" = "Muscle 5",
-                          "15" = "Cerc-specific 2",
-                          "16" = "Neuron 4",
-                          "17" = "Oesophageal",
-                          "18" = "Cerc-specific 3",
-                          "19" = "Ciliary-plate-like",
-                          "20" = "Muscle 4",
-                          "21" = "Neuron 5",
-                          "22" = "Neuron 6",
-                          "23" = "Tegument 2",
-                          "24" = "Intestinal",
-                          "25" = "Neuron 7")
+                          "14" = "Pseudostriated muscles",
+                          "15" = "Tail tegument",
+                          "16" = "SmKK7+ neurons",
+                          "17" = "Oesophageal gland",
+                          "18" = "Body protonephridial tubules",
+                          "19" = "Anterior cell mass",
+                          "20" = "Body-tail junction muscles",
+                          "21" = "Prox-1+ neurons",
+                          "22" = "Secretory cells",
+                          "23" = "Ant. body tegument",
+                          "24" = "Intestine",
+                          "25" = "GPCR+ neurons")
 cercariae$merged_ID <- cercariae@active.ident
 ```
 
@@ -169,3 +170,18 @@ coexpression.plot <-FeaturePlot(cercariae, features = c("Smp-179320", "Smp-08686
 coexpression.plot
 #ggsave(paste("cercariae-coexpressed-Smp-179320-Smp-086860-",st, ".pdf", sep = ""), width = 45, height = 25, units = c('cm'))
 ```
+
+```{r}
+#gene_list <- read.csv(file ="my_gene_list.csv")
+#gene_list <- gene_list$X
+```
+
+```{r}
+#for (gene in gene_list) {
+#  FeaturePlot(cercariae, features = gene) + ggtitle(paste("Expression of", gene))
+#  ggsave(paste("cercariae-", gene, ".pdf", sep = ""), width = 25, height = 15, units = c('cm'))
+
+#}
+```
+
+

@@ -1,0 +1,397 @@
+---
+title: "final_subcluster_neuron1"
+output: html_document
+date: "2026-04-30"
+---
+
+```{r}
+library(Seurat) #Seurat v5
+library(tidyverse)
+library(patchwork)
+library(clustree)
+library(scCustomize)
+```
+
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+
+## Load the analysed R object with annotated clusters
+
+```{r}
+cercariae <- readRDS(file = "cercariae_26PC.rds")
+cercariae$PC26_ident <- cercariae@active.ident
+```
+
+```{r}
+Idents(cercariae) <- cercariae@meta.data$SCT_snn_res.0.6
+
+cercariae <- RenameIdents(object = cercariae, 
+                               "0" = "Neuron 1",
+                          "1" = "Body circ. muscles",
+                          "2" = "Ambiguous",
+                          "3" = "Body circ. muscles",
+                          "4" = "Tail circ. & long. muscles",
+                          "5" = "Body long. muscles",
+                          "6" = "Body tegument",
+                          "7" = "Parenchyma",
+                          "8" = "Cornifelin+ neurons",
+                          "9" = "Flame cells",
+                          "10" = "STK+ neurons",
+                          "11" = "Body long. muscles",
+                          "12" = "Tail protonephridial tubules",
+                          "13" = "Stem",
+                          "14" = "Pseudostriated muscles",
+                          "15" = "Tail tegument",
+                          "16" = "SmKK7+ neurons",
+                          "17" = "Oesophageal gland",
+                          "18" = "Body protonephridial tubules",
+                          "19" = "Anterior cell mass",
+                          "20" = "Body-tail junction muscles",
+                          "21" = "Prox-1+ neurons",
+                          "22" = "Secretory cells",
+                          "23" = "Ant. body tegument",
+                          "24" = "Intestine",
+                          "25" = "GPCR+ neurons")
+cercariae$merged_ID <- cercariae@active.ident
+cercariae$JUNEID <- cercariae@active.ident
+```
+
+Subset just the neuron 1
+
+```{r}
+cercariae <- subset(x = cercariae, idents = c("Neuron 1"))
+```
+
+Initial normalisation and clustering
+
+```{r}
+cercariae <- NormalizeData(cercariae)
+cercariae <- FindVariableFeatures(cercariae, selection.method = "vst", nfeatures = 2000)
+# Identify the 10 most highly variable genes
+top10 <- head(VariableFeatures(cercariae), 10)
+top10
+
+all.genes <- rownames(cercariae)
+cercariae <- ScaleData(cercariae, features = all.genes)
+```
+
+Here, we perform PCA on the scaled data. The most variable features selected earlier are used.
+
+```{r}
+cercariae <- RunPCA(cercariae, features = VariableFeatures(object = cercariae),npcs = 100) #shows top contributing features for the PCs
+VizDimLoadings(cercariae, dims = 1:2, reduction = "pca") #shows the weightings of top contributing features to pcs 1 and 2
+DimHeatmap(cercariae, dims = 1, cells = 500, balanced = TRUE) #plots heatmap of top 500 mist variable cells for PC1, with relative gene expression
+DimHeatmap(cercariae, dims = 1:15, cells = 500, balanced = TRUE) #this gives the heatmaps for PCs 1-15, so you can visually inspect the genes/PCs
+```
+
+```{r}
+DefaultAssay(cercariae) <- "RNA"
+ElbowPlot(cercariae, ndims = 100)  #ranks PCs by percentage of variation. A clear dropoff is sometimes seen, though not really here.
+ggsave("subcluster_neuron1/cercariae_elbowplot100_RNA.pdf")
+```
+
+```{r}
+cercariae <- FindNeighbors(cercariae, dims = 1:25) 
+cercariae <- FindClusters(cercariae, resolution = 1) 
+resolution.range <- seq(from = 0, to = 2, by = 0.2)
+cercariae <- Seurat::FindClusters(object = cercariae, resolution = resolution.range)
+clustree(cercariae)
+ggsave("subcluster_neuron1/cercariae.clust_25PC_0_to_2_tree_RNA.pdf", width = 40, height = 30, units = c('cm'))
+```
+
+```{r}
+cercariae <- FindClusters(cercariae, resolution = 0.2) #this iteratively groups cells using Louvain algorithm (default). Resolution sets the granularity. 0.4-1.2 gives good results for ~3K cells, with larger number suiting larger datasets.
+cercariae <- RunUMAP(cercariae, dims = 1:25) #runs umap to visualise the clusters. Need to set the number of PCs
+DimPlot(cercariae, reduction = "umap", label=T) #visulaises the UMAP
+ggsave("subcluster_neuron1/cercariaeclust_25PC_0.2res_RNA26PC_only_neuron_1.pdf")
+```
+
+```{r}
+cercariae <- SCTransform(cercariae, verbose = TRUE)
+```
+
+```{r}
+#DefaultAssay(cercariae) <- "SCT"
+cercariae <- RunPCA(cercariae, features = VariableFeatures(object = cercariae), npcs=100) #shows top contributing features for the PCs
+VizDimLoadings(cercariae, dims = 1:2, reduction = "pca") #shows the weightings of top contributing features to pcs 1 and 2
+DimHeatmap(cercariae, dims = 1, cells = 500, balanced = TRUE) #plots heatmap of top 500 mist variable cells for PC1, with relative gene expression
+```
+
+```{r}
+ElbowPlot(cercariae, ndims = 100)  #ranks PCs by percentage of variation. A clear dropoff is sometimes seen, though not really here.
+ggsave("subcluster_neuron1/cercariae_elbowplot100_SCT.pdf")
+```
+
+
+```{r}
+cercariae <- FindNeighbors(cercariae, dims = 1:27) 
+cercariae <- FindClusters(cercariae, resolution = 1) 
+resolution.range <- seq(from = 0, to = 2, by = 0.1)
+cercariae <- Seurat::FindClusters(object = cercariae, resolution = resolution.range)
+clustree(cercariae)
+ggsave("subcluster_neuron1/cercariae.clust_27PC_0_to_2_tree_SCT.pdf", width = 40, height = 30, units = c('cm'))
+```
+
+
+
+```{r}
+cercariae <- FindNeighbors(cercariae, dims = 1:27)
+cercariae <- FindClusters(cercariae, resolution = 0.5) 
+cercariae <- RunUMAP(cercariae, dims = 1:27) 
+DimPlot(cercariae, reduction = "umap") 
+```
+
+Make a panel of genes to check clustering
+```{r}
+FeaturePlot(cercariae, features = "Smp-143270") #neuron 9 marker 
+FeaturePlot(cercariae, features = "Smp-204880") #neuron 7 marker
+FeaturePlot(cercariae, features = "Smp-004710") #neuron 8 marker 
+FeaturePlot(cercariae, features = "Smp-333840") #neuron 4 marker 
+FeaturePlot(cercariae, features = "Smp-071050") #neuron 3 marker 
+FeaturePlot(cercariae, features = "Smp-183710") #neuron 2 marker 
+FeaturePlot(cercariae, features = "Smp-106010") #neuron 11 marker 
+FeaturePlot(cercariae, features = "Smp-323790") #neuron 6 marker 
+FeaturePlot(cercariae, features = "Smp-088360") #neuropeptide F
+FeaturePlot(cercariae, features = "Smp-159950") #neuropeptide Y 
+FeaturePlot(cercariae, features = "Smp-340860") #PWamide
+FeaturePlot(cercariae, features = "Smp-201600")
+```
+
+
+
+```{r}
+DefaultAssay(cercariae_neurons) <- "RNA"
+
+cercariae.markers_roc_no_lbls <- FindAllMarkers(cercariae_neurons, only.pos = TRUE, min.pct = 0.01, logfc.threshold = 0.01, test.use = "roc")
+cercariae.top5_roc_no_lbls=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+```
+
+```{r}
+write.csv(x=cercariae.markers_roc_no_lbls, file=paste0('subcluster_neuron1/markertop5_roc_27PC_0.5res_neuron_', st, '.csv')) #save this as a csv
+#marker_genes <- read.csv("scissors_on_70/markertop5_roc_no_lbls_70pcres0.3_2024-03-08.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+cercariae.top5_roc_no_lbls=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+v10_genelist <- read.csv("v10_genes_with_descriptions_WBPS19_2024-11-19.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from somule papaer
+v10_genelist$X <- NULL
+
+cercariae.top5_roc_no_lbls$gene <- gsub('\\-', '_', cercariae.top5_roc_no_lbls$gene) #replace dashes in geneid with underscores
+cercariae.top5_roc_no_lbls <- cercariae.top5_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+
+cercariae.markers_roc_no_lbls$gene <- gsub('\\-', '_', cercariae.markers_roc_no_lbls$gene) #replace dashes in geneid with underscores
+cercariae.markers_roc_no_lbls <- cercariae.markers_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+write.csv(x=cercariae.markers_roc_no_lbls, file=paste0('subcluster_neuron1/markertop5_roc_27PC_0.5res-neuron_anno', st, '.csv')) #save this as a csv
+
+```
+
+```{r}
+dotplot_features=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% top_n(n = 5, wt = myAUC)
+dotplot_features$description <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$description, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("subcluster_neuron1/cercariae_top5genes_27PC_0.5res_neuron_",st, ".pdf", sep = ""), width = 85, height = 40, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = cercariae, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("subcluster_neuron1/cercariae_neuron_27PC_0.5res-anno_",st, ".pdf", sep = ""), width = 85, height = 40, units = c('cm'))
+```
+
+```{r}
+cercariae_neurons <- cercariae
+
+cercariae <- readRDS(file = "cercariae_26PC.rds")
+
+cercariae <- RenameIdents(object = cercariae, 
+                               "0" = "Neuron 1",
+                          "1" = "Body circ. muscles",
+                          "2" = "Ambiguous",
+                          "3" = "Body circ. muscles",
+                          "4" = "Tail circ. & long. muscles",
+                          "5" = "Body long. muscles",
+                          "6" = "Body tegument",
+                          "7" = "Parenchyma",
+                          "8" = "Cornifelin+ neurons",
+                          "9" = "Flame cells",
+                          "10" = "STK+ neurons",
+                          "11" = "Body long. muscles",
+                          "12" = "Tail protonephridial tubules",
+                          "13" = "Stem",
+                          "14" = "Pseudostriated muscles",
+                          "15" = "Tail tegument",
+                          "16" = "SmKK7+ neurons",
+                          "17" = "Oesophageal gland",
+                          "18" = "Body protonephridial tubules",
+                          "19" = "Anterior cell mass",
+                          "20" = "Body-tail junction muscles",
+                          "21" = "Prox-1+ neurons",
+                          "22" = "Secretory cells",
+                          "23" = "Ant. body tegument",
+                          "24" = "Intestine",
+                          "25" = "GPCR+ neurons")
+cercariae$merged_ID <- cercariae@active.ident
+
+```
+
+Examine marker genes in neural clusters + all clusters
+```{r}
+DefaultAssay(cercariae) <- "RNA" 
+Cluster_Highlight_Plot(seurat_object = cercariae_neurons, cluster_name = "31", highlight_color = "gold",
+background_color = "lightgray",  pt.size = 2)
+plot1 <- FeaturePlot(cercariae_neurons, features = "Smp-159560")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+plot1 <- FeaturePlot(cercariae, features = "Smp-159560")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+```
+
+```{r}
+Idents(cercariae_neurons) <- cercariae_neurons@meta.data$SCT_snn_res.0.5
+cercariae_neurons <- RenameIdents(object = cercariae_neurons, 
+                               "0" = "Neuron nonspecific",
+                               "1" = "Neuron Smp_121920+",#subcluster of somules neuron 4
+                               "2" = "Neuron Smp_333860+",
+                               "3" = "Neuron nonspecific",
+                               "4" = "Neuron nonspecific",
+                               "5" = "Neuron Smp_200530+",
+                               "6" = "Neuron nonspecific",
+                               "7" = "Neuron nonspecific",
+                               "8" = "Neuron Smp_042120/npp1+",
+                               "9" = "Neuron nonspecific",
+                               "10" = "Neuron nonspecific",
+                               "11" = "Neuron Smp_341500+",
+                               "12" = "Neuron Smp_136760/npp+",
+                               "13" = "Neuron nonspecific",
+                               "14" = "Neuron Smp_159950/neuropeptide y+", #somules neuron 6 marker 
+                               "15" = "Neuron Smp_157870+",
+                               "16" = "Neuron nonspecific",
+                               "17" = "Neuron nonspecific",
+                               "18" = "Neuron nonspecific",
+                               "19" = "Neuron Smp_170790+",
+                               "20" = "Neuron Smp_106010+", # somules neuron 11 marker 
+                               "21" = "Neuron Smp_346080/homeobox+",
+                               "22" = "Neuron nonspecific",#a bit of neuropeptide F but not much
+                               "23" = "Neuron nonspecific",
+                               "24" = "Neuron Smp_141310/neurexin+ Smp_247590+",
+                               "25" = "Neuron Smp_340860/PWamide+",
+                               "26" = "Neuron Smp_322460/venom protein+",
+                               "27" = "Neuron nonspecific",
+                               "28" = "Neuron Smp_346620+",
+                               "29" = "Neuron Smp_142940/pax6+ Smp_245940+",
+                               "30" = "Neuron Smp_134550+",
+                               "31" = "Neuron nonspecific",
+                               "32" = "Neuron Smp_322460/venom protein+",
+                               "33" = "Neuron Smp_136760/npp+",
+                               "34" = "Neuron Smp_245940+",
+                               "35" = "Neuron Smp_322590+", #subcluster of somules neuron 4
+                               "36" = "Neuron neuropeptide F+")
+cercariae_neurons$neuron_ID <- cercariae_neurons@active.ident
+cercariae_neurons$merged_ID <- cercariae_neurons@active.ident
+```
+
+
+```{r}
+DefaultAssay(cercariae_neurons) <- "RNA"
+
+cercariae.markers_roc_no_lbls <- FindAllMarkers(cercariae_neurons, only.pos = TRUE, min.pct = 0.01, logfc.threshold = 0.01, test.use = "roc")
+cercariae.top5_roc_no_lbls=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+```
+
+```{r}
+write.csv(x=cercariae.markers_roc_no_lbls, file=paste0('subcluster_neuron1/markertop5_roc_27PC_0.5res_neuron_named_', st, '.csv')) #save this as a csv
+#marker_genes <- read.csv("scissors_on_70/markertop5_roc_no_lbls_70pcres0.3_2024-03-08.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+cercariae.top5_roc_no_lbls=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+v10_genelist <- read.csv("v10_genes_with_descriptions_WBPS19_2024-11-19.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from somule papaer
+v10_genelist$X <- NULL
+
+cercariae.top5_roc_no_lbls$gene <- gsub('\\-', '_', cercariae.top5_roc_no_lbls$gene) #replace dashes in geneid with underscores
+cercariae.top5_roc_no_lbls <- cercariae.top5_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+
+cercariae.markers_roc_no_lbls$gene <- gsub('\\-', '_', cercariae.markers_roc_no_lbls$gene) #replace dashes in geneid with underscores
+cercariae.markers_roc_no_lbls <- cercariae.markers_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+write.csv(x=cercariae.markers_roc_no_lbls, file=paste0('subcluster_neuron1/markertop5_roc_27PC_0.5res-neuron_annonamed_', st, '.csv')) #save this as a csv
+
+```
+
+```{r}
+dotplot_features=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% top_n(n = 5, wt = myAUC)
+dotplot_features$description <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$description, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = cercariae_neurons, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("subcluster_neuron1/cercariae_top5genes_27PC_0.5res_neuron_named_",st, ".pdf", sep = ""), width = 70, height = 30, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = cercariae_neurons, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("subcluster_neuron1/cercariae_top5_neuron_27PC_0.5res-anno_named_",st, ".pdf", sep = ""), width = 70, height = 30, units = c('cm'))
+```
+
+```{r}
+dotplot_features=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% top_n(n = 3, wt = myAUC)
+dotplot_features$description <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$description, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = cercariae_neurons, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("subcluster_neuron1/cercariae_top3genes_27PC_0.5res_neuron_named_",st, ".pdf", sep = ""), width = 45, height = 30, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = cercariae_neurons, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("subcluster_neuron1/cercariae_top3_neuron_27PC_0.5res-anno_named_",st, ".pdf", sep = ""), width = 45, height = 30, units = c('cm'))
+```
+
+Examine marker genes in neural clusters + all clusters
+```{r}
+DefaultAssay(cercariae) <- "RNA" 
+Cluster_Highlight_Plot(seurat_object = cercariae_neurons, cluster_name = "Neuron Smp_245940+", highlight_color = "gold",
+background_color = "lightgray",  pt.size = 2)
+plot1 <- FeaturePlot(cercariae_neurons, features = "Smp-333140")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+plot1 <- FeaturePlot(cercariae, features = "Smp-333140")
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+```
+
+```{r}
+new_pal <- c( "#82C09A",  "#1B9AAA", "#006C67", "#6761A8", "#81523F", "#611959", "#F19143", "#B7245C", "#232ED1", "#F26430", "#6a994e", "#0C6291", "#FDD8DE", "#FDE74C", "#C1E0F7", "#3D3B30", "#BFD7B5", "#990D35", "#DB324D", "#A7ACD9", "#FFC914", "#e56b6f", "#FCA17D", "#8F91A2")
+
+plot1 <- DimPlot(cercariae_neurons, reduction = "umap", label = FALSE, repel = TRUE, label.box = FALSE) + NoLegend() +scale_color_manual(values = new_pal)
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+
+ggsave(paste("subcluster_neuron1/cercariae_umap_fancylabels-neuron1",st, ".pdf", sep = ""), width = 28, height = 22, units = c('cm'))
+```
+
+```{r}
+saveRDS(cercariae_neurons, file = "subcluster_neuron1/cercariae_neurons_27PC.rds") #saves this version of the dataset
+
+
+```
+
+```{r}
+neuron <- readRDS(file = "cercariae_neurons_27PC.rds")
+
+```
+
+```{r}
+new_pal <- c( "#82C09A",  "#1B9AAA", "#006C67", "#6761A8", "#81523F", "#611959", "#F19143", "#B7245C", "#232ED1", "#F26430", "#6a994e", "#0C6291", "#FDD8DE", "#FDE74C", "#C1E0F7", "#3D3B30", "#BFD7B5", "#990D35", "#DB324D", "#A7ACD9", "#FFC914", "#e56b6f", "#FCA17D", "#8F91A2")
+
+plot1 <- DimPlot(neuron, reduction = "umap", label = FALSE, repel = TRUE, label.box = FALSE) + NoLegend() +scale_color_manual(values = new_pal)
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+```
+
