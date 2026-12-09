@@ -50,17 +50,17 @@ st
 ```
 
 ```{r}
-out_dir <- "/Users/ta13/R_git/cercariae_seurat5/basic_all_cells"
+out_dir <- "/R_git/cercariae_seurat5/basic_all_cells"
 ```
 
 This is where I'll store the saved R obj
 ```{r}
-#cercariae <- readRDS(file = "/Users/ta13/R_git/cercariae_seurat5/cerc_allcells.rds")
+#cercariae <- readRDS(file = "/R_git/cercariae_seurat5/cerc_allcells.rds")
 ```
 
 First, import all the sample files - mapped to v10 with cellranger v7
 ```{r}
-Cerc.data <- Read10X(here(c('/Users/ta13/v10_cerc_som/Plex1/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex2/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex3/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex4/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex5/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex6/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex7/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex8/filtered_feature_bc_matrix/')))
+Cerc.data <- Read10X(here(c('/v10_cerc_som/Plex1/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex2/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex3/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex4/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex5/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex6/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex7/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex8/filtered_feature_bc_matrix/')))
 ```
 
 Import into a Seurat object, removing any genes which don't appear in at least 3 cells, and any cells which express less than 50 genes.
@@ -137,7 +137,7 @@ colnames(colData(cercariae.sce))
 ```
 
 ```{r}
-ribosomal_list <- read.csv("/Users/ta13/R_git/cerc_som_v10/v10_ribosomalgenes_2024-01-11.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+ribosomal_list <- read.csv("v10_ribosomalgenes_2024-01-11.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
 ribosomal_list$Gene.stable.ID <- gsub('\\_', '-', ribosomal_list$Gene.stable.ID) #replace dashes with underscores
 DefaultAssay(cercariae) <- "RNA"
 
@@ -661,20 +661,20 @@ cercariae.markers_roc_no_lbls <- FindAllMarkers(cercariae, only.pos = TRUE, min.
 
 ```{r}
 cercariae.top5_roc_no_lbls=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
-write.csv(x=cercariae.markers_roc_no_lbls, file="basic_all_cells/top5_markerz_roc_no_lbls_cercariae_jan29.csv")
-write.csv(x=cercariae.markers_roc_no_lbls, file="basic_all_cells/markerz_roc_no_lbls_cercariae_jan29.csv")
+write.csv(x=cercariae.markers_roc_no_lbls, file="basic_all_cells/top5_marker_roc_no_lbls_cercariae_jan29.csv")
+write.csv(x=cercariae.markers_roc_no_lbls, file="basic_all_cells/marker_roc_no_lbls_cercariae_jan29.csv")
 ```
 
 Import annotation information
 ```{r}
-v10_genelist <- read.csv("/Users/ta13/R_git/cerc_som_v10/v10_genes_with_descriptions_2023-04-17.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+v10_genelist <- read.csv("v10_genes_with_descriptions_2023-04-17.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
 v10_genelist$X <- NULL 
 ```
 
 ```{r}
 cercariae.markers_roc_no_lbls$gene <- gsub('\\-', '_', cercariae.markers_roc_no_lbls$gene) #replace dashes in geneid with underscores
 cercariae.markers_roc_no_lbls <- cercariae.markers_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
-write.csv(x=cercariae.markers_roc_no_lbls, file=paste0('basic_all_cells/markerz_roc_no_lbls_cercariae_annotate_', st, '.csv')) #save this as a csv
+write.csv(x=cercariae.markers_roc_no_lbls, file=paste0('basic_all_cells/marker_roc_no_lbls_cercariae_annotate_', st, '.csv')) #save this as a csv
 
 cercariae.top5_roc_no_lbls$gene <- gsub('\\-', '_', cercariae.top5_roc_no_lbls$gene) #replace dashes in geneid with underscores
 cercariae.top5_roc_no_lbls <- cercariae.top5_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper

@@ -38,17 +38,17 @@ st
 ```
 
 ```{r}
-out_dir <- "/Users/ta13/R_git/final_somules/basic_all_cells/"
+out_dir <- "/R_git/final_somules/basic_all_cells/"
 ```
 
 This is where I'll store the saved R obj
 ```{r}
-#somules <- readRDS(file = "/Users/ta13/R_git/final_somules/somules_allcells.rds")
+#somules <- readRDS(file = "/R_git/final_somules/somules_allcells.rds")
 ```
 
 First, import all the sample files - mapped to v10 with cellranger v7
 ```{r}
-Som.data <- Read10X(here(c('/Users/ta13/v10_cerc_som/Plex9/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex10/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex11/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex12/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex13/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex14/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex15/filtered_feature_bc_matrix/', '/Users/ta13/v10_cerc_som/Plex16/filtered_feature_bc_matrix/')))
+Som.data <- Read10X(here(c('/v10_cerc_som/Plex9/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex10/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex11/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex12/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex13/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex14/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex15/filtered_feature_bc_matrix/', '/v10_cerc_som/Plex16/filtered_feature_bc_matrix/')))
 ```
 
 Import into a Seurat object, removing any genes which don't appear in at least 3 cells, and any cells which express less than 50 genes.
@@ -131,7 +131,7 @@ attr(qc.mito, "thresholds")
 ```
 
 ```{r}
-ribosomal_list <- read.csv("/Users/ta13/R_git/cerc_som_v10/v10_ribosomalgenes_2024-01-11.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+ribosomal_list <- read.csv("v10_ribosomalgenes_2024-01-11.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
 ribosomal_list$Gene.stable.ID <- gsub('\\_', '-', ribosomal_list$Gene.stable.ID) #replace dashes with underscores
 DefaultAssay(somules) <- "RNA"
 
@@ -649,7 +649,7 @@ ggsave("basic_all_cells/somules_74PC_1res_basic_all_cells_scDblFinder.class_SCT_
 
 
 ```{r}
-ribosomal_list <- read.csv("/Users/ta13/R_git/cerc_som_v10/v10_ribosomalgenes_2024-01-11.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+ribosomal_list <- read.csv("v10_ribosomalgenes_2024-01-11.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
 ribosomal_list$Gene.stable.ID <- gsub('\\_', '-', ribosomal_list$Gene.stable.ID) #replace dashes with underscores
 
 DefaultAssay(somules) <- "RNA"
@@ -698,18 +698,18 @@ write.csv(x=somules.markers_roc_no_lbls, file="basic_all_cells/markerz_roc_no_lb
 
 Import annotation information
 ```{r}
-v10_genelist <- read.csv("/Users/ta13/R_git/cerc_som_v10/v10_genes_with_descriptions_2023-04-17.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+v10_genelist <- read.csv("v10_genes_with_descriptions_2023-04-17.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
 v10_genelist$X <- NULL 
 ```
 
 ```{r}
 somules.markers_roc_no_lbls$gene <- gsub('\\-', '_', somules.markers_roc_no_lbls$gene) #replace dashes in geneid with underscores
 somules.markers_roc_no_lbls <- somules.markers_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
-write.csv(x=somules.markers_roc_no_lbls, file=paste0('basic_all_cells/markerz_roc_no_lbls_somules_annotate_', st, '.csv')) #save this as a csv
+write.csv(x=somules.markers_roc_no_lbls, file=paste0('basic_all_cells/marker_roc_no_lbls_somules_annotate_', st, '.csv')) #save this as a csv
 
 somules.top5_roc_no_lbls$gene <- gsub('\\-', '_', somules.top5_roc_no_lbls$gene) #replace dashes in geneid with underscores
 somules.top5_roc_no_lbls <- somules.top5_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
-write.csv(x=somules.top5_roc_no_lbls, file=paste0('basic_all_cells/top5_markerz_roc_no_lbls_somules_annotate_', st, '.csv')) #save this as a csv
+write.csv(x=somules.top5_roc_no_lbls, file=paste0('basic_all_cells/top5_marker_roc_no_lbls_somules_annotate_', st, '.csv')) #save this as a csv
 ```
 
 
