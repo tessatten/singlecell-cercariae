@@ -316,7 +316,7 @@ PrepSCTFindMarkers(cercariae, assay = "SCT", verbose = TRUE)
 #find all markers
 cercariae.markers_roc_no_lbls <- FindAllMarkers(cercariae, only.pos = TRUE, min.pct = 0.2, logfc.threshold = 0.2, test.use = "roc", return.thresh = 0)
 cercariae.top5_roc_no_lbls=cercariae.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
-v10_genelist <- read.csv("/Users/ta13/R_git/cerc_som_v10/v10_genes_with_descriptions_2023-04-17.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
+v10_genelist <- read.csv("v10_genes_with_descriptions_2023-04-17.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
 v10_genelist$X <- NULL
 cercariae.markers_roc_no_lbls$gene <- gsub('\\-', '_', cercariae.markers_roc_no_lbls$gene) #replace dashes in geneid with underscores
 cercariae.markers_roc_no_lbls <- cercariae.markers_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper

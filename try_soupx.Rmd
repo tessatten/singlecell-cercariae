@@ -40,7 +40,7 @@ library(robustbase)
 ```
 
 ```{r}
-out_dir <- "/Users/ta13/R_git/cerc_som_v10/soupxed_counts"
+out_dir <- "/R_git/cerc_som_v10/soupxed_counts"
 ```
 
 This saves today's date for later
@@ -50,8 +50,8 @@ st
 ```
 
 ```{r}
-filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex1/filtered_feature_bc_matrix.h5",use.names = T)
-raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex1/raw_feature_bc_matrix.h5",use.names = T)
+filt.matrix <- Read10X_h5("/v10_cerc_som/Plex1/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/v10_cerc_som/Plex1/raw_feature_bc_matrix.h5",use.names = T)
 srat  <- CreateSeuratObject(counts = filt.matrix)
 srat
 soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
@@ -84,8 +84,8 @@ LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.pad
 ```
 
 ```{r}
-filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex2/filtered_feature_bc_matrix.h5",use.names = T)
-raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex2/raw_feature_bc_matrix.h5",use.names = T)
+filt.matrix <- Read10X_h5("/v10_cerc_som/Plex2/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/v10_cerc_som/Plex2/raw_feature_bc_matrix.h5",use.names = T)
 srat  <- CreateSeuratObject(counts = filt.matrix)
 srat
 soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
@@ -118,8 +118,8 @@ LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.pad
 ```
 
 ```{r}
-filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex3/filtered_feature_bc_matrix.h5",use.names = T)
-raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex3/raw_feature_bc_matrix.h5",use.names = T)
+filt.matrix <- Read10X_h5("/v10_cerc_som/Plex3/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/v10_cerc_som/Plex3/raw_feature_bc_matrix.h5",use.names = T)
 srat  <- CreateSeuratObject(counts = filt.matrix)
 srat
 soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
@@ -201,8 +201,8 @@ ggsave("try_soupx/plex3_PC30-Smp_195070-expression.pdf", width = 25, height = 15
 
 
 ```{r}
-filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex4/filtered_feature_bc_matrix.h5",use.names = T)
-raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex4/raw_feature_bc_matrix.h5",use.names = T)
+filt.matrix <- Read10X_h5("/v10_cerc_som/Plex4/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/v10_cerc_som/Plex4/raw_feature_bc_matrix.h5",use.names = T)
 srat  <- CreateSeuratObject(counts = filt.matrix)
 srat
 soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
@@ -235,8 +235,8 @@ LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.pad
 ```
 
 ```{r}
-filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex5/filtered_feature_bc_matrix.h5",use.names = T)
-raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex5/raw_feature_bc_matrix.h5",use.names = T)
+filt.matrix <- Read10X_h5("/v10_cerc_som/Plex5/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/v10_cerc_som/Plex5/raw_feature_bc_matrix.h5",use.names = T)
 srat  <- CreateSeuratObject(counts = filt.matrix)
 srat
 soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
@@ -269,8 +269,8 @@ LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.pad
 ```
 
 ```{r}
-filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex6/filtered_feature_bc_matrix.h5",use.names = T)
-raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex6/raw_feature_bc_matrix.h5",use.names = T)
+filt.matrix <- Read10X_h5("/v10_cerc_som/Plex6/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/v10_cerc_som/Plex6/raw_feature_bc_matrix.h5",use.names = T)
 srat  <- CreateSeuratObject(counts = filt.matrix)
 srat
 soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
@@ -303,8 +303,8 @@ LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.pad
 ```
 
 ```{r}
-filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex7/filtered_feature_bc_matrix.h5",use.names = T)
-raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex7/raw_feature_bc_matrix.h5",use.names = T)
+filt.matrix <- Read10X_h5("/v10_cerc_som/Plex7/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/v10_cerc_som/Plex7/raw_feature_bc_matrix.h5",use.names = T)
 srat  <- CreateSeuratObject(counts = filt.matrix)
 srat
 soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
@@ -337,8 +337,8 @@ LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.pad
 ```
 
 ```{r}
-filt.matrix <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex8/filtered_feature_bc_matrix.h5",use.names = T)
-raw.matrix  <- Read10X_h5("/Users/ta13/v10_cerc_som/Plex8/raw_feature_bc_matrix.h5",use.names = T)
+filt.matrix <- Read10X_h5("/v10_cerc_som/Plex8/filtered_feature_bc_matrix.h5",use.names = T)
+raw.matrix  <- Read10X_h5("/v10_cerc_som/Plex8/raw_feature_bc_matrix.h5",use.names = T)
 srat  <- CreateSeuratObject(counts = filt.matrix)
 srat
 soup.channel  <- SoupChannel(raw.matrix, filt.matrix)
