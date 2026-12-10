@@ -40,16 +40,16 @@ clusters_to_keep <- c(
 # STEP 0 -- Load data, build the SHARED filtered population
 # =============================================================================
 v10_genelist <- read.csv(
-  "/Users/teresa.attenborough/r_projects/final_somules/v10_genes_with_descriptions_WBPS19_2024-11-19.csv",
+  "v10_genes_with_descriptions_WBPS19_2024-11-19.csv",
   stringsAsFactors = FALSE, header = TRUE
 )
 v10_genelist$X <- NULL
 
 spliced   <- t(read.csv(
-  "/Users/teresa.attenborough/Library/CloudStorage/OneDrive-UniversityofGlasgow/offloading from laptop/spliced_raw_filtered_cerc_and_som_velo_June26.csv",
+  "spliced_raw_filtered_cerc_and_som_velo_June26.csv",
   row.names = 1))
 unspliced <- t(read.csv(
-  "/Users/teresa.attenborough/Library/CloudStorage/OneDrive-UniversityofGlasgow/offloading from laptop/unspliced_raw_filtered_cerc_and_som_velo_June26.csv",
+  "unspliced_raw_filtered_cerc_and_som_velo_June26.csv",
   row.names = 1))
 meta <- read.csv("meta_filtered_cerc_and_som_velo_June26_eisaR.csv", row.names = 1)
 
@@ -149,130 +149,3 @@ p <- plot_eisa_quadrants_pooled(
   output_file = "eisaR/bystage//eisaplot_all_clusters_pooled_fancy_50labelled.pdf"
 )
 
-p
-
-table(meta_subset_bystage$eisaR_clusters)
-table(eisa_highlighted_bystage$direction)
-
-spl <- pb$spliced[["all"]]
-write.csv(spl, "eisaR/bystage/spliced_pseudobulk_all.csv")
-unspl <- pb$unspliced[["all"]]
-write.csv(unspl, "eisaR/bystage/unspliced_pseudobulk_all.csv")
-
-
-outdir <- "eisaR/bystage/gene_lists"
-dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
-
-eisa_highlighted_bystage %>%
-  group_by(cluster, direction) %>%
-  group_walk(~ {
-    write.table(
-      .x$gene,
-      file = file.path(
-        outdir,
-        paste0(gsub(" ", "_", .y$cluster), "_", .y$direction, ".csv")
-      ),
-      sep = ",",
-      row.names = FALSE,
-      col.names = FALSE,
-      quote = FALSE
-    )
-  })
-
-my_genes <- c("Smp_078560", "Smp_043030", "Smp_032280", "Smp_059790", "Smp_152300", "Smp_196600", "Smp_060270", "Smp_049160", "Smp_033950", "Smp_194530", "Smp_147400", "Smp_158910", "Smp_130270", "Smp_129500", "Smp_197420", "Smp_054800", "Smp_063110", "Smp_162540", "Smp_169360", "Smp_030250", "Smp_003990", "Smp_091460", "Smp_082780", "Smp_152310", "Smp_036590", "Smp_055420", "Smp_060160", "Smp_049250", "Smp_017990", "Smp_040390", "Smp_008260", "Smp_065110", "Smp_001560", "Smp_071520", "Smp_003700", "Smp_035360", "Smp_054440", "Smp_200670", "Smp_045530", "Smp_212340", "Smp_092320", "Smp_211090", "Smp_053640", "Smp_127690", "Smp_058150", "Smp_027000", "Smp_125220", "Smp_042160", "Smp_137170", "Smp_072370", "Smp_115290", "Smp_169970", "Smp_134560", "Smp_053040", "Smp_006060", "Smp_021160", "Smp_179660", "Smp_053550", "Smp_202560", "Smp_089870", "Smp_068950", "Smp_005790", "Smp_082280", "Smp_092180", "Smp_078700", "Smp_078780", "Smp_202000", "Smp_182880", "Smp_021340", "Smp_105860", "Smp_194950", "Smp_165470", "Smp_145370", "Smp_083730", "Smp_201950", "Smp_147910", "Smp_073470", "Smp_129900", "Smp_017900", "Smp_008770", "Smp_123165")   # your gene list
-
-result <- plot_eisa_quadrants_highlighted(
-  results_list_bystage, cl = "all",
-  v10_genelist, highlight_genes = my_genes,
-  save_csv = "eisaR/bystage//highlighted_roquisgeness_all.csv"
-)
-
-result$n_up      # how many of your highlighted genes are significant & up
-result$n_down    # how many are significant & down
-result$n_ns      # how many weren't significant at all (ns)
-
-ggsave("eisaR/bystage/highlighted_roquisgenes_plot.pdf", result$plot, width = 8, height = 8)
-
-v10_genelist <- read.csv(
-  "/Users/teresa.attenborough/r_projects/final_somules/v10_genes_with_descriptions_WBPS19_2024-11-19.csv",
-  stringsAsFactors = FALSE, header = TRUE
-)
-v10_genelist$X <- NULL
-
-tai_genes <- read.csv("/Users/teresa.attenborough/r_projects/final_cercariae/v10_GO_genelists/cercbias_top100_justgenes.csv", header = FALSE)
-my_genes <- c(tai_genes$V1)   # your gene list
-
-result <- plot_eisa_quadrants_highlighted(
-  results_list_bystage, cl = "all",
-  v10_genelist, highlight_genes = my_genes,
-  save_csv = "eisaR/bystage//highlighted_taigeness_all.csv"
-)
-
-result$n_up      # how many of your highlighted genes are significant & up
-result$n_down    # how many are significant & down
-result$n_ns      # how many weren't significant at all (ns)
-
-ggsave("eisaR/bystage/highlighted_taigenes100_plot.pdf", result$plot, width = 8, height = 8)
-
-tai_genes <- read.csv("/Users/teresa.attenborough/r_projects/final_cercariae/v10_GO_genelists/cercbias_top200_justgenes.csv", header = FALSE)
-my_genes <- c(tai_genes$V1)   # your gene list
-
-result <- plot_eisa_quadrants_highlighted(
-  results_list_bystage, cl = "all",
-  v10_genelist, highlight_genes = my_genes,
-  save_csv = "eisaR/bystage//highlighted_taigeness_all.csv"
-)
-
-result$n_up      # how many of your highlighted genes are significant & up
-result$n_down    # how many are significant & down
-result$n_ns      # how many weren't significant at all (ns)
-
-ggsave("eisaR/bystage/highlighted_taigenes200_plot.pdf", result$plot, width = 8, height = 8)
-
-crosnier_genes <- read.csv("/Users/teresa.attenborough/r_projects/cerc_and_som_MBL/crosnier_proteins.csv", header = FALSE)
-my_genes <- c(crosnier_genes$V1)   # your gene list
-
-result <- plot_eisa_quadrants_highlighted(
-  results_list_bystage, cl = "all",
-  v10_genelist, highlight_genes = my_genes,
-  save_csv = "eisaR/bystage//highlighted_crosniergeness_all.csv"
-)
-
-result$n_up      # how many of your highlighted genes are significant & up
-result$n_down    # how many are significant & down
-result$n_ns      # how many weren't significant at all (ns)
-
-ggsave("eisaR/bystage/highlighted_crosnier_plot.pdf", result$plot, width = 8, height = 8)
-
-
-
-#Do some more sanity-checking
-#Look at spliced/unspliced ratios directly
-
-pb$spliced[["all"]]
-pb$unspliced[["all"]]
-
-spl <- pb$spliced[["all"]]
-uspl <- pb$unspliced[["all"]]
-
-ratio <- (uspl + 1) / (spl + 1)
-#ave
-cerc_cols <- grep("cerc", colnames(ratio))
-som_cols <- grep("som", colnames(ratio))
-
-ratio_cerc <- rowMeans(ratio[, cerc_cols])
-ratio_som <- rowMeans(ratio[, som_cols])
-delta_ratio <- log2(ratio_som / ratio_cerc)
-
-resratio <- data.frame(
-  gene = rownames(spl),
-  ratio_cerc = ratio_cerc,
-  ratio_som = ratio_som,
-  delta_ratio = delta_ratio
-)
-
-ggplot(resratio, aes(delta_ratio)) +
-  geom_histogram(bins = 100) +
-  theme_bw()
-
-wilcox.test(resratio$delta_ratio, mu = 0)

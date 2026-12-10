@@ -37,16 +37,16 @@ clusters_to_keep <- c(
 # STEP 0 -- Load data
 # =============================================================================
 v10_genelist <- read.csv(
-  "/Users/teresa.attenborough/r_projects/final_somules/v10_genes_with_descriptions_WBPS19_2024-11-19.csv",
+  "v10_genes_with_descriptions_WBPS19_2024-11-19.csv",
   stringsAsFactors = FALSE, header = TRUE
 )
 v10_genelist$X <- NULL
 
 spliced   <- t(read.csv(
-  "/Users/teresa.attenborough/Library/CloudStorage/OneDrive-UniversityofGlasgow/offloading from laptop/spliced_raw_filtered_cerc_and_som_velo_June26.csv",
+  "spliced_raw_filtered_cerc_and_som_velo_June26.csv",
   row.names = 1))
 unspliced <- t(read.csv(
-  "/Users/teresa.attenborough/Library/CloudStorage/OneDrive-UniversityofGlasgow/offloading from laptop/unspliced_raw_filtered_cerc_and_som_velo_June26.csv",
+  "unspliced_raw_filtered_cerc_and_som_velo_June26.csv",
   row.names = 1))
 meta <- read.csv("meta_filtered_cerc_and_som_velo_June26_eisaR.csv", row.names = 1)
 
