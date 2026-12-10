@@ -1,0 +1,137 @@
+---
+title: "half_eisa_1"
+author: "T Attenborough"
+date: "2026-11-09"
+output: html_document
+---
+
+```{r}
+source("eisa_shared_functions.R")
+
+outdir <- "eisaR/bycluster_half1"
+dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
+
+# --- Config specific to THIS analysis -- do not reuse these names elsewhere ---
+cluster_col_percluster <- "eisaR_clusters"
+sample_col             <- "sex_stage"
+condition_col          <- "stage"
+
+clusters_to_keep <- c(
+  "Flame cells",
+  "Parenchyma", 
+  "Stem",
+  "Tegument",
+  "Oesophageal",
+  "Intestinal",
+  "STK+ neurons",
+  "SmKK7+ neurons",
+  "Excretory tubes")
+
+plexes_to_keep <- c("Plex1", "Plex3", "Plex5", "Plex7", "Plex9", "Plex11", "Plex13", "Plex15")
+
+#"Junction-positional muscles"
+
+# =============================================================================
+# STEP 0 -- Load data, build the SHARED filtered population
+# =============================================================================
+v10_genelist <- read.csv(
+  "v10_genes_with_descriptions_WBPS19_2024-11-19.csv",
+  stringsAsFactors = FALSE, header = TRUE
+)
+v10_genelist$X <- NULL
+
+spliced   <- t(read.csv(
+  "spliced_raw_filtered_cerc_and_som_velo_June26.csv",
+  row.names = 1))
+unspliced <- t(read.csv(
+  "unspliced_raw_filtered_cerc_and_som_velo_June26.csv",
+  row.names = 1))
+meta <- read.csv("meta_filtered_cerc_and_som_velo_June26_eisaR.csv", row.names = 1)
+
+#meta$eisaR_clusters[meta$stage_clusters == "somules Muscle 3"] <- "Junction-positional muscles"
+#meta$eisaR_clusters[meta$stage_clusters == "cercariae Body-tail junction muscles "] <- "Junction-positional muscles"
+table(meta$plex)
+
+meta <- meta |>
+  mutate(sex_stage = paste(sex, stage, sep = "_"))
+table(meta$sex_stage)
+table(meta$eisaR_clusters)
+table(meta$stage_clusters)
+
+
+table(meta$eisaR_clusters)
+
+meta_half1 <- meta %>%
+  filter(
+    plex %in% c(
+      "sample1","sample3","sample5","sample7",
+      "sample9","sample11","sample13","sample15"
+    )
+  )
+
+meta_subset_percluster <- build_meta_subset(
+  meta_half1, clusters_to_keep,
+  cluster_col_percluster = "eisaR_clusters",
+  pooled_col_name = "all_clusters_pooled"   # unused here, but keeps output identical to the bystage call
+)
+
+# =============================================================================
+# STEP 1 -- Pseudobulk
+# =============================================================================
+pb <- build_pseudobulk(meta_subset_percluster, spliced, unspliced,
+                        cluster_col = cluster_col_percluster, sample_col = sample_col)
+
+check_pseudobulk(meta_subset_percluster, cluster_col_percluster, sample_col, pb$spliced)
+
+# =============================================================================
+# STEP 2 -- Conditions and EISA
+# =============================================================================
+conditions_percluster <- build_conditions(
+  meta_subset_percluster, sample_col, condition_col, pb$sample_ids,
+  reference_level = "cercariae", other_level = "somules"
+)
+print(conditions_percluster)   # confirm: contrast will be somules - cercariae
+
+results_list_percluster <- run_eisa_per_cluster(pb$spliced, pb$unspliced, pb$cluster_ids, conditions_percluster)
+
+# =============================================================================
+# STEP 3 -- Results tables
+# =============================================================================
+results_table_percluster <- build_results_table(results_list_percluster, v10_genelist)
+write.csv(results_table_percluster, file.path(outdir, "eisaR_results_percluster.csv"), row.names = FALSE)
+
+results_filtered_percluster <- build_strict_filtered(results_table_percluster)
+write.csv(results_filtered_percluster, file.path(outdir, "eisaR_results_percluster_strict.csv"), row.names = FALSE)
+
+eisa_highlighted_percluster <- build_highlighted(results_list_percluster, v10_genelist)
+write.csv(eisa_highlighted_percluster, file.path(outdir, "eisaR_highlighted_percluster.csv"), row.names = FALSE)
+
+# =============================================================================
+# STEP 4 -- Sanity check + summary table
+# =============================================================================
+check_cluster_consistency(results_table_percluster, meta_subset_percluster, cluster_col_percluster)
+
+summary_table_percluster <- build_summary_table(
+  results_table_percluster, eisa_highlighted_percluster, meta_subset_percluster, cluster_col_percluster
+)
+write.csv(summary_table_percluster, file.path(outdir, "eisaR_updown_summary_percluster.csv"), row.names = FALSE)
+print(summary_table_percluster)
+
+# =============================================================================
+# STEP 5 -- Plots, one set per cluster (18 sets)
+# =============================================================================
+for (cl in names(results_list_percluster)) {
+  quad <- plot_eisa_quadrants(results_list_percluster, cl, v10_genelist)
+  ggsave(file.path(outdir, paste0("eisaplot_", gsub(" ", "_", cl), "_standard.pdf")),
+         quad$standard, width = 8, height = 8)
+  ggsave(file.path(outdir, paste0("eisaplot_", gsub(" ", "_", cl), "_strict.pdf")),
+         quad$strict, width = 8, height = 8)
+
+  ggsave(file.path(outdir, paste0("eisaplot_", gsub(" ", "_", cl), "_lollipop.pdf")),
+         plot_eisa_lollipop(eisa_highlighted_percluster, cl), width = 8, height = 9)
+
+  ggsave(file.path(outdir, paste0("eisaplot_", gsub(" ", "_", cl), "_volcano.pdf")),
+         plot_eisa_volcano(eisa_highlighted_percluster, cl), width = 8, height = 7)
+}
+
+```

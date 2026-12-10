@@ -1,0 +1,305 @@
+---
+title: "parenchyma_specific_half2"
+author: "T Attenborough"
+date: "2026-11-09"
+output: html_document
+---
+
+```{r}
+library(tidyverse)
+library(eisaR)
+library(Matrix)
+```
+
+```{r}
+source("eisa_shared_functions.R")
+```
+
+
+```{r}
+# --- Config specific to THIS analysis -- do not reuse these names elsewhere ---
+cluster_col_percluster <- "eisaR_clusters"
+sample_col             <- "sex_stage"
+condition_col          <- "stage"
+
+
+
+clusters_to_keep <- c(
+  "Parenchyma"
+)
+
+v10_genelist <- read.csv(
+  "v10_genes_with_descriptions_WBPS19_2024-11-19.csv",
+  stringsAsFactors = FALSE, header = TRUE
+)
+v10_genelist$X <- NULL
+
+spliced   <- t(read.csv(
+  "spliced_raw_filtered_cerc_and_som_velo_June26.csv",
+  row.names = 1))
+unspliced <- t(read.csv(
+  "unspliced_raw_filtered_cerc_and_som_velo_June26.csv",
+  row.names = 1))
+meta <- read.csv("meta_filtered_cerc_and_som_velo_June26_eisaR.csv", row.names = 1)
+
+
+meta <- meta |>
+  mutate(sex_stage = paste(sex, stage, sep = "_"))
+table(meta$sex_stage)
+table(meta$eisaR_clusters)
+table(meta$stage_clusters)
+
+meta_half2 <- meta %>%
+  filter(
+    plex %in% c(
+      "sample2","sample4","sample6","sample8",
+      "sample10","sample12","sample14","sample16"
+    )
+  )
+
+
+# build_meta_subset() does the filtering AND the consistency checks in one
+# place -- the SAME function and SAME clusters_to_keep used by
+# eisa_pipeline_bystage.R, guaranteeing both analyses see identical cells.
+meta_subset_percluster <- build_meta_subset(
+  meta_half2, clusters_to_keep,
+  cluster_col_percluster = "eisaR_clusters",
+  pooled_col_name = "parenchyma"   # unused here, but keeps output identical to the bystage call
+)
+
+pb <- build_pseudobulk(meta_subset_percluster, spliced, unspliced,
+                        cluster_col = cluster_col_percluster, sample_col = sample_col)
+
+check_pseudobulk(meta_subset_percluster, cluster_col_percluster, sample_col, pb$spliced)
+
+conditions_percluster <- build_conditions(
+  meta_subset_percluster, sample_col, condition_col, pb$sample_ids,
+  reference_level = "cercariae", other_level = "somules"
+)
+print(conditions_percluster)   # confirm: contrast will be somules - cercariae
+
+results_list_percluster <- run_eisa_per_cluster(pb$spliced, pb$unspliced, pb$cluster_ids, conditions_percluster)
+
+```
+
+```{r}
+S_cp <- pb$spliced$Parenchyma
+U_cp <- pb$unspliced$Parenchyma
+```
+
+```{r}
+eisa_par <- read.csv("eisaR/bycluster_half1/eisaR_results_percluster.csv")
+eisa_par <- subset(eisa_par, cluster == "Parenchyma")
+
+eisa_par_direction <- read.csv("eisaR/bycluster_half1/eisaR_highlighted_percluster.csv")
+eisa_par_direction <- subset(eisa_par_direction, cluster == "Parenchyma")
+```
+
+```{r}
+cerc_cols <- grep("cercariae", colnames(S_cp))
+
+S_cp <- S_cp[, cerc_cols, drop = FALSE]
+U_cp <- U_cp[, cerc_cols, drop = FALSE]
+```
+
+```{r}
+eisa_par$gene <- gsub("\\_", ".", eisa_par$gene)
+genes <- intersect(eisa_par$gene, rownames(S_cp))
+
+d <- tibble(
+    gene = genes,
+    s = rowSums(S_cp[genes, , drop = FALSE]),
+    u = rowSums(U_cp[genes, , drop = FALSE])
+) %>%
+    left_join(eisa_par, by = "gene") %>%
+    filter(u + s >= 20)
+
+eisa_par$gene <- gsub("\\.", "_", eisa_par$gene)
+d$gene <- gsub("\\.", "_", d$gene)
+
+```
+
+Identify genes above the diagonal
+```{r}
+d <- d %>%
+    mutate(
+        shifted = FDR < 0.05 & logFC_ExIn > 0
+    )
+table(d$shifted)
+```
+
+Calculate unspliced fraction:
+```{r}
+d <- d %>%
+mutate(
+frac = u / (u + s),
+lr = log2((u + 0.5)/(s + 0.5)),
+log_expr = log2(u + s)
+)
+
+d %>%
+group_by(shifted) %>%
+summarise(
+n = n(),
+median_frac = median(frac),
+mean_frac = mean(frac)
+)
+```
+
+```{r}
+library(ggplot2)
+
+ggplot(d,
+       aes(log_expr, frac,
+           colour = shifted)) +
+    geom_point(alpha = 0.4) +
+    geom_smooth(method = "loess") +
+theme_bw()
+```
+
+```{r}
+fit <- lm(
+    lr ~ shifted + splines::ns(log_expr, df = 3),
+    data = d
+)
+
+summary(fit)
+coef(summary(fit))["shiftedTRUE", ]
+```
+
+
+```{r}
+d %>%
+  group_by(shifted) %>%
+  summarise(
+      n = n(),
+      median_frac = median(frac),
+      mean_frac = mean(frac)
+  )
+
+ggplot(d, aes(log_expr, frac, colour = shifted)) +
+    geom_point(alpha = 0.3)
+```
+
+```{r}
+library(rtracklayer)
+library(GenomicRanges)
+
+intron_length_from_gtf <- function(path) {
+  
+  gtf <- import(path)
+  
+  exons <- gtf[gtf$type == "exon"]
+  
+  # gene IDs
+  gene_ids <- exons$gene_id
+  
+  # split exons by gene
+  exons_by_gene <- split(exons, gene_ids)
+  
+  # union exon length
+  exon_bp <- vapply(exons_by_gene, function(x) {
+    sum(width(reduce(x)))
+  }, numeric(1))
+  
+  # gene span
+  gene_span <- vapply(exons_by_gene, function(x) {
+    max(end(x)) - min(start(x)) + 1
+  }, numeric(1))
+  
+  intron_len <- gene_span - exon_bp
+  
+  intron_len[intron_len > 0]
+}
+
+intron_len <- intron_length_from_gtf("schistosoma_mansoni.PRJEA36577.WBPS19.canonical_genes_Smp_323380_Smp_337410_modified.gtf")
+
+length(intron_len)
+head(intron_len)
+summary(intron_len)
+```
+
+```{r}
+d$intron_len <- intron_len[d$gene]
+d$log_intron <- log10(d$intron_len + 1)
+```
+
+```{r}
+library(splines)
+
+fit2 <- lm(
+  lr ~ shifted +
+       ns(log_expr, df = 3) +
+       log_intron,
+  data = d
+)
+
+summary(fit2)
+```
+
+
+
+
+```{r}
+summary(fit2)$coefficients["shiftedTRUE", ]
+summary(fit2)$coefficients["log_intron", ]
+```
+
+
+
+```{r}
+beta <- coef(fit2)["shiftedTRUE"]
+
+c(
+  beta = beta,
+  fold_change = 2^beta
+)
+```
+
+
+```{r}
+d %>%
+  group_by(shifted) %>%
+  summarise(
+    n = n(),
+    median_frac = median(frac),
+    mean_frac = mean(frac),
+    median_intron = median(intron_len),
+    mean_intron = mean(intron_len)
+  )
+```
+
+
+```{r}
+wilcox.test(intron_len ~ shifted, data = d)
+```
+
+```{r}
+library(ggplot2)
+
+ggplot(
+  d,
+  aes(x = shifted, y = frac, fill = shifted)
+) +
+  geom_boxplot(outlier.alpha = 0.2) +
+  theme_bw() +
+  labs(
+    x = "",
+    y = "Unspliced fraction"
+  )
+```
+
+```{r}
+ggplot(
+  d,
+  aes(log_expr, lr, colour = shifted)
+) +
+  geom_point(alpha = 0.3) +
+  geom_smooth(method = "gam") +
+  theme_bw()
+```
+
+```{r}
+summary(fit2)$coefficients
+```
+
