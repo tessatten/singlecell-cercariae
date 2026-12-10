@@ -48,7 +48,7 @@ st
 ```
 
 ```{r}
-somules <- readRDS(file = "/Users/ta13/R_git/final_somules/somules_25PC_res0_4_with_clusts.rds")
+somules <- readRDS(file = "somules_25PC_res0_4_with_clusts.rds")
 ```
 
 ```{r}

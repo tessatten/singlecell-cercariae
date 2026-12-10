@@ -52,11 +52,11 @@ st
 ```
 
 ```{r}
-out_dir <- "/Users/ta13/R_git/final_somules/somules_MBL"
+out_dir <- "/final_somules/somules_MBL"
 ```
 
 ```{r}
-somules <- readRDS(file = "/Users/ta13/R_git/somules_seuratv5/somules_allcells.rds")
+somules <- readRDS(file = "somules_allcells.rds")
 ```
 
 Filter out cells with more than 5% mitochondrial gene expression and less than 500UMIs and less than 167 genes
@@ -247,7 +247,7 @@ somules.top5_roc_no_lbls=somules.markers_roc_no_lbls %>% group_by(cluster) %>% s
 write.csv(x=somules.markers_roc_no_lbls, file=paste0('somules_MBL/marker_roc_no_lbls_25PCres0.4_', st, '.csv')) #save this as a csv
 #marker_genes <- read.csv("scissors_on_70/markertop5_roc_no_lbls_70pcres0.3_2024-03-08.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from cercule papaer
 somules.top5_roc_no_lbls=somules.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
-v10_genelist <- read.csv("/Users/ta13/R_git/final_somules/v10_genes_with_descriptions_WBPS19_2024-11-19.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from somule papaer
+v10_genelist <- read.csv("v10_genes_with_descriptions_WBPS19_2024-11-19.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from somule papaer
 v10_genelist$X <- NULL
 
 somules.top5_roc_no_lbls$gene <- gsub('\\-', '_', somules.top5_roc_no_lbls$gene) #replace dashes in geneid with underscores

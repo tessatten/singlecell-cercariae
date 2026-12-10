@@ -1,0 +1,182 @@
+---
+title: "updating_somules"
+output: html_document
+date: "2026-06-30"
+---
+
+```{r}
+library(Seurat)
+library(dplyr)
+library(patchwork)
+library(here)
+library(ggplot2)
+library(clustree)
+library(SingleCellExperiment)
+library(scater)
+library(RColorBrewer)
+library(biomaRt) #initialise biomaRt
+library(rtracklayer) #initialise biomaRt
+library(hues)
+library(cowplot)
+library(Attenborough)
+library(magick)
+#sessionInfo()
+```
+
+This saves today's date for later
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+```{r}
+somules <- readRDS(file = "somules_25PC_res0_4_final.rds")
+```
+
+```{r}
+new_pal <- c("#C44C1C", "#6761A8", "#F26430","#FAB3A9", "#6a994e","#2A7F62","#C0DFA1","#034F22", "#81523F", "#C6AE82","#82C09A","#232ED1","#E072A4","#EF476F","#6C464F","#3D3B30","#990D35","#BA7BA1","#C1E0F7","#D90368", "#B7245C","#e56b6f", "#6B0504","#BB0A21")
+
+
+
+plot1 <- DimPlot(somules, reduction = "umap", label = FALSE, repel = TRUE, label.box = FALSE) + NoLegend() +scale_color_manual(values = new_pal)
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps=Inf)
+
+
+ggsave(paste("somules_umap_fancylabels-tissue-colours-goldilocks_final",st, ".pdf", sep = ""), width = 18, height = 12, units = c('cm'))
+```
+rename clusters to match descriptive style of the cercs
+
+```{r}
+
+somules <- RenameIdents(object = somules, 
+                               "Muscle 1" = "myoD+ muscle",#2A7F62
+                          "Neuron 1" = "7b2/pc2+ neurons",#FAB3A9
+                          "Muscle 2" = "non-specific muscle",#C0DFA1
+                          "Muscle 3" = " Positional muscle", #034F22
+                          "Muscle 4" = "actin−2+ muscle",#6a994e
+                          "Muscle 5" = "pou6f1/brn-5+ muscle",#82C09A
+                          "Stem" = "Stem",#3D3B30
+                          "Flame cells" = "Flame cells",#F26430
+                          "Neuron 2" = "calbindin-32+ neurons",#BA7BA1
+                          "Parenchyma" = "Parenchyma",#81523F
+                          "Tegument" = "Tegument",#6761A8
+                          "Neuron 3" = "ndf+ neurons", #E072A4
+                          "Intestinal" = "Intestine",#232ED1
+                          "Neuron 4" = "VAT+ neurons",#6B0504
+                          "Oesophageal" = "Oesophageal",#C1E0F7
+                          "Neuron 5" = "Sm-kk7+ neurons",#6C464F
+                          "Neuron 6" = "Neuropeptide-Y+ neurons",#B7245C
+                          "Neuron 7" = "Smp_204880+ neurons",#
+                          "Excretory tubes" = "Excretory tubes",#C44C1C
+                          "Neuron 8" = "npp+ neurons",#
+                        "Neuron 9" = "pikachurin+ neurons",#6B0504
+                        "Neuron 10" = "gnai+ neurons", #
+                        "Neuron 11" = "eag+ neurons",#
+                          "Stem-like" = "Stem-like")#C6AE82
+somules$JUNE_ID <- somules@active.ident
+```
+
+```{r}
+saveRDS(somules, file = "somules_25PC_res0_4_with_finalclusts.rds") #saves this version of the dataset
+
+```
+
+
+```{r}
+table(somules$JUNE_ID)
+```
+
+```{r}
+FeaturePlot(somules, features = "Smp-307020") #actin-2
+FeaturePlot(somules, features = "Smp-246100") #gnai
+FeaturePlot(somules, features = "Smp-085840") #meg4
+FeaturePlot(somules, features = "Smp-167400") #myoD
+FeaturePlot(somules, features = "Smp-086860") #histone
+FeaturePlot(somules, features = "Smp-194830") #smkk7
+FeaturePlot(somules, features = "Smp-073270") #7b2
+FeaturePlot(somules, features = "Smp-077980") #pc2
+FeaturePlot(somules, features = "Smp-072470") #ndf
+FeaturePlot(somules, features = "Smp-118040") #gnai
+FeaturePlot(day2somules, features = "Smp-037230") #fimbrin
+FeaturePlot(day2somules, features = "Smp-169040") #mboat
+FeaturePlot(day2somules, features = "Smp-030000") #lap
+FeaturePlot(day2somules, features = "Smp-167140") #wnt
+FeaturePlot(day2somules, features = "Smp-018250") #troponin
+FeaturePlot(day2somules, features = "Smp-132210") #ambig1
+FeaturePlot(day2somules, features = "Smp-303420") #ambig 2
+FeaturePlot(day2somules, features = "Smp-090080") #serpin 
+FeaturePlot(day2somules, features = "Smp-071050") #
+FeaturePlot(day2somules, features = "Smp-121920") #
+FeaturePlot(day2somules, features = "Smp-204880") #087560
+library(scCustomize)
+Cluster_Highlight_Plot(seurat_object = day2somules, cluster_name = "17", highlight_color = "gold",
+background_color = "lightgray",  pt.size = 2)
+```
+004710
+
+```{r}
+day2somules <- readRDS(file = "day2somules_PC50_clusters.rds")
+```
+
+```{r}
+features <- c("Smp-333390")
+DefaultAssay(somules) <- "RNA"
+DefaultAssay(day2somules) <- "RNA"
+plot1 <- FeaturePlot(somules, features = features)
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+VlnPlot(somules, features = features)
+plot1 <- FeaturePlot(day2somules, features = features)
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps = Inf)
+VlnPlot(day2somules, features = features)
+```
+
+```{r}
+new_pal <- c("#C44C1C", "#6761A8", "#F26430","#FAB3A9", "#6a994e","#2A7F62","#C0DFA1","#034F22", "#81523F", "#C6AE82","#82C09A","#232ED1","#E072A4","#EF476F","#6C464F","#3D3B30","#990D35","#BA7BA1","#C1E0F7","#D90368", "#B7245C","#e56b6f", "#6B0504","#BB0A21")
+
+
+
+plot1 <- DimPlot(somules, reduction = "umap", label = FALSE, repel = TRUE, label.box = FALSE) + NoLegend() +scale_color_manual(values = new_pal)
+LabelClusters(plot1, id = "ident", color = 'black', size =4, repel = T,  box.padding = 1.75, max.overlaps=Inf)
+
+
+ggsave(paste("somules_umap_fancylabels-tissue-colours-goldilocks_final-testlabs",st, ".pdf", sep = ""), width = 22, height = 16, units = c('cm'))
+```
+
+```{r}
+DefaultAssay(somules) <- "RNA"
+
+somules.markers_roc_no_lbls <- FindAllMarkers(somules, only.pos = TRUE, min.pct = 0.01, logfc.threshold = 0.01, test.use = "roc")
+somules.top5_roc_no_lbls=somules.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+```
+
+```{r}
+somules.top5_roc_no_lbls=somules.markers_roc_no_lbls %>% group_by(cluster) %>% slice_max(myAUC, n = 5)# groups the markers by cluster, then picks the top 5 most differentiually expressed markers
+v10_genelist <- read.csv("v10_genes_with_descriptions_WBPS19_2024-11-19.csv", stringsAsFactors = FALSE, header = TRUE) #import the marker data from somule papaer
+v10_genelist$X <- NULL
+somules.markers_roc_no_lbls$gene <- gsub('\\-', '_', somules.markers_roc_no_lbls$gene) #replace dashes in geneid with underscores
+somules.markers_roc_no_lbls <- somules.markers_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+write.csv(x=somules.markers_roc_no_lbls, file=paste0('marker_roc_no_lbls_somules_annotate_25PCres0.4_with_clusts_and_labels_RNA_final', st, '.csv')) #save this as a csv
+
+somules.top5_roc_no_lbls$gene <- gsub('\\-', '_', somules.top5_roc_no_lbls$gene) #replace dashes in geneid with underscores
+somules.top5_roc_no_lbls <- somules.top5_roc_no_lbls %>% left_join(v10_genelist, by = c("gene" = "Gene.stable.ID")) #check the top 5 marker genes are also in the somule paper
+write.csv(x=somules.top5_roc_no_lbls, file=paste0('top5_markers_roc_no_lbls_somules_annotate_25PCres0.4_with_clusts_and_labels_RNA_final', st, '.csv')) #save this as a csv
+```
+
+```{r}
+dotplot_features=somules.markers_roc_no_lbls %>% group_by(cluster) %>% top_n(n = 5, wt = myAUC)
+dotplot_features$descriptions <- strtrim(dotplot_features$descriptions, 50)
+dotplot_features$nice_lbl <- paste(dotplot_features$descriptions, dotplot_features$gene, sep= " - ")
+features <- gsub('\\_', '-', dotplot_features$gene) #replace dashes with underscores
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1
+ggsave(paste("somules_top5genes_25PCres0.4_with_clusts_and_labels_RNA_final_",st, ".pdf", sep = ""), width = 60, height = 40, units = c('cm'))
+
+myNewLabs <- unique(dotplot_features$nice_lbl)
+
+dp1 <- DotPlot(object = somules, features = unique(features)) + theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))+ scale_color_viridis(discrete = FALSE)
+dp1 <-dp1+ scale_x_discrete(breaks=c(unique(features)),
+        labels=c(myNewLabs))
+dp1
+ggsave(paste("somules_top5genes_25PCres0.4_with_clusts_and_labels_RNA_final_anno_",st, ".pdf", sep = ""), width = 60, height = 30, units = c('cm'))
+```
