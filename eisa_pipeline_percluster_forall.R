@@ -5,12 +5,12 @@ source("eisa_shared_functions.R")
 # =============================================================================
 
 spliced <- t(read.csv(
-  "/Users/teresa.attenborough/Library/CloudStorage/OneDrive-UniversityofGlasgow/offloading from laptop/spliced_raw_filtered_cerc_and_som_velo_June26.csv",
+  "spliced_raw_filtered_cerc_and_som_velo_June26.csv",
   row.names = 1
 ))
 
 unspliced <- t(read.csv(
-  "/Users/teresa.attenborough/Library/CloudStorage/OneDrive-UniversityofGlasgow/offloading from laptop/unspliced_raw_filtered_cerc_and_som_velo_June26.csv",
+  "unspliced_raw_filtered_cerc_and_som_velo_June26.csv",
   row.names = 1
 ))
 
