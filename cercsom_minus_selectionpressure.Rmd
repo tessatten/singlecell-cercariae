@@ -1,0 +1,863 @@
+---
+title: "cercsom_minus_MEGs"
+author: "T Attenborough"
+date: "2026-11-10"
+output: html_document
+---
+
+```{r}
+library(myTAI)
+library(Seurat) #Seurat v5
+library(tidyverse)
+library(patchwork)
+```
+
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+## Load the analysed R object with annotated clusters
+
+## Load the data
+```{r}
+cerc.som.integrated <- readRDS(file = "cerc.som.integrated_v10_final.rds")
+```
+
+```{r}
+DefaultAssay(cerc.som.integrated) <- "RNA"
+cerc.som.integrated <- JoinLayers(cerc.som.integrated)
+```
+
+```{r}
+cerc.som.integrated$stage_JUNE_ID <- Idents(cerc.som.integrated)
+table(cerc.som.integrated$stage_JUNE_ID)
+```
+
+```{r}
+allmygenes <- Features(cerc.som.integrated)
+
+head(allmygenes)
+
+test <- intersect(crellen_df, allmygenes)
+```
+
+
+
+```{r}
+crellen_df <- c(
+  "Smp_010000",Smp_335300
+  "Smp_100600",
+  "Smp_132360",
+  "Smp_185560",Smp_185560
+  "Smp_114580",Smp_245220
+  "Smp_052560",Smp_119130
+  "Smp_119130",Smp_318020; Smp_318040; Smp_318050; Smp_318070; Smp_318080; Smp_318090; Smp_318100; Smp_330280; Smp_335540
+  "Smp_204660",
+  "Smp_183860",
+  "Smp_160720",
+  "Smp_053950",Smp_314030
+  "Smp_159290",Smp_159290
+  "Smp_079560",
+  "Smp_203510",
+  "Smp_198070",
+  "Smp_182410",
+  "Smp_182600",Smp_182600
+  "Smp_170180",
+  "Smp_192960",Smp_044970
+  "Smp_187950",Smp_187950
+  "Smp_139500",
+  "Smp_203630",
+  "Smp_071830",
+  "Smp_019060",
+  "Smp_154050",Smp_305070
+  "Smp_173610",
+  "Smp_204040",Smp_204040
+  "Smp_134030",
+  "Smp_143870",Smp_143870
+  "Smp_188270",Smp_333150
+  "Smp_141420",Smp_198090; Smp_335210
+  "Smp_173770",Smp_311920
+  "Smp_205690",
+  "Smp_182930",
+  "Smp_182990",
+  "Smp_185450",
+  "Smp_096750",
+  "Smp_184380",
+  "Smp_126400",
+  "Smp_190590",Smp_342230
+  "Smp_200290",
+  "Smp_162850",
+  "Smp_012230",
+  "Smp_174570",Smp_197480
+  "Smp_205610",
+  "Smp_202490",
+  "Smp_190340",
+  "Smp_182920",
+  "Smp_112090",Smp_317190; Smp_317200; Smp_330290; Smp_330300; Smp_330310
+  "Smp_050280",
+  "Smp_206150",
+  "Smp_096560"Smp_333940
+)
+crellen_df <- gsub('\\_', '-', crellen_df) #replace dashes in geneid with underscores
+
+geneset <- crellen_df
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+
+# Keep all genes EXCEPT the ones in your list
+keep_genes <- setdiff(rownames(cerc.som.integrated), geneset)
+cerc.som.integrated <- DietSeurat(cerc.som.integrated, assays = "RNA")
+cerc.som.integrated <- subset(cerc.som.integrated, features = keep_genes)
+
+any(geneset %in% rownames(cerc.som.integrated))  # should return FALSE
+dim(cerc.som.integrated)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+
+#Extract expression matrix
+expr_matrix <- as.matrix(cerc.som.integrated[["RNA"]]$data)
+
+#Convert phylostratum to factor and make named vector
+phylostrata_vec <- factor(phylostrata$Stratum, 
+                          levels = sort(unique(phylostrata$Stratum)))
+names(phylostrata_vec) <- phylostrata$GeneID
+
+#Subset to common genes
+common_genes <- intersect(rownames(expr_matrix), names(phylostrata_vec))
+expr_matrix <- expr_matrix[common_genes, , drop = FALSE]
+phylostrata_vec <- phylostrata_vec[common_genes]
+names(phylostrata_vec) <- common_genes
+
+if(length(common_genes) == 0){
+  stop("No genes matched between Seurat and phylostrata table")
+}
+
+#Extract cluster names from Seurat object
+metadata_df <- data.frame(cerc.som.integrated@meta.data)
+rownames(metadata_df) <- colnames(expr_matrix)
+metadata_df <- metadata_df[colnames(expr_matrix), , drop = FALSE]
+
+#Create myTAI scPhyloExpressionSet
+phyex_set <- myTAI::ScPhyloExpressionSet_from_matrix(
+  expression_matrix = expr_matrix,
+  strata = phylostrata_vec,
+  metadata = metadata_df
+)
+phyex_set@selected_idents <- "stage_JUNE_ID"
+
+#Check the myTAI object was made correctly
+phyex_set
+str(phyex_set)
+
+plot1 <- myTAI::plot_signature(phyex_set)
+plot1+ theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))
+ggsave("myTAI_cerc_som/myTAI_plot_signature_cerc_som_minusCrellen.pdf")
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+```{r}
+cerc.som.integrated <- readRDS(file = "/Users/teresa.attenborough/r_projects/cerc.som.integrated_v10_final.rds")
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+cerc.som.integrated <- JoinLayers(cerc.som.integrated)
+
+cerc.som.integrated$stage_JUNE_ID <- Idents(cerc.som.integrated)
+table(cerc.som.integrated$stage_JUNE_ID)
+
+crellen_df <- c(
+  "Smp_185560",
+  "Smp_245220",
+  "Smp_159290",
+  "Smp_132360",
+  "Smp_183860",
+  "Smp_314030",
+  "Smp_079560",
+  "Smp_204660",
+  "Smp_160720",
+  "Smp_119130",
+  "Smp_100600",
+  "Smp_318020",
+  "Smp_318040",
+  "Smp_318050",
+  "Smp_318070",
+  "Smp_318080",
+  "Smp_318090",
+  "Smp_318100",
+  "Smp_330280",
+  "Smp_335540",
+  "Smp_335300",
+  "Smp_200290",
+  "Smp_311920",
+  "Smp_305070",
+  "Smp_203510",
+  "Smp_044970",
+  "Smp_050280",
+  "Smp_197480",
+  "Smp_205690",
+  "Smp_096750",
+  "Smp_019060",
+  "Smp_182600",
+  "Smp_012230",
+  "Smp_204040",
+  "Smp_162850",
+  "Smp_139500",
+  "Smp_187950",
+  "Smp_190340",
+  "Smp_317190",
+  "Smp_317200",
+  "Smp_330290",
+  "Smp_330300",
+  "Smp_330310",
+  "Smp_206150",
+  "Smp_333150",
+  "Smp_182920",
+  "Smp_173610",
+  "Smp_203630",
+  "Smp_071830",
+  "Smp_170180",
+  "Smp_205610",
+  "Smp_198070",
+  "Smp_143870",
+  "Smp_182410",
+  "Smp_182930",
+  "Smp_184380",
+  "Smp_342230",
+  "Smp_182990",
+  "Smp_134030",
+  "Smp_185450",
+  "Smp_202490",
+  "Smp_198090",
+  "Smp_335210",
+  "Smp_333940",
+  "Smp_126400"
+)
+crellen_df <- gsub('\\_', '-', crellen_df) #replace dashes in geneid with underscores
+
+geneset <- crellen_df
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+
+# Keep all genes EXCEPT the ones in your list
+keep_genes <- setdiff(rownames(cerc.som.integrated), geneset)
+cerc.som.integrated <- DietSeurat(cerc.som.integrated, assays = "RNA")
+cerc.som.integrated <- subset(cerc.som.integrated, features = keep_genes)
+
+any(geneset %in% rownames(cerc.som.integrated))  # should return FALSE
+dim(cerc.som.integrated)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+
+#Extract expression matrix
+expr_matrix <- as.matrix(cerc.som.integrated[["RNA"]]$data)
+
+#Convert phylostratum to factor and make named vector
+phylostrata_vec <- factor(phylostrata$Stratum, 
+                          levels = sort(unique(phylostrata$Stratum)))
+names(phylostrata_vec) <- phylostrata$GeneID
+
+#Subset to common genes
+common_genes <- intersect(rownames(expr_matrix), names(phylostrata_vec))
+expr_matrix <- expr_matrix[common_genes, , drop = FALSE]
+phylostrata_vec <- phylostrata_vec[common_genes]
+names(phylostrata_vec) <- common_genes
+
+if(length(common_genes) == 0){
+  stop("No genes matched between Seurat and phylostrata table")
+}
+
+#Extract cluster names from Seurat object
+metadata_df <- data.frame(cerc.som.integrated@meta.data)
+rownames(metadata_df) <- colnames(expr_matrix)
+metadata_df <- metadata_df[colnames(expr_matrix), , drop = FALSE]
+
+#Create myTAI scPhyloExpressionSet
+phyex_set <- myTAI::ScPhyloExpressionSet_from_matrix(
+  expression_matrix = expr_matrix,
+  strata = phylostrata_vec,
+  metadata = metadata_df
+)
+phyex_set@selected_idents <- "stage_JUNE_ID"
+
+#Check the myTAI object was made correctly
+phyex_set
+str(phyex_set)
+
+plot1 <- myTAI::plot_signature(phyex_set)
+plot1+ theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))
+ggsave("myTAI_cerc_som/myTAI_plot_signature_cerc_som_minusCrellen_updated.pdf")
+```
+
+```{r}
+cerc.som.integrated <- readRDS(file = "/Users/teresa.attenborough/r_projects/cerc.som.integrated_v10_final.rds")
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+cerc.som.integrated <- JoinLayers(cerc.som.integrated)
+
+cerc.som.integrated$stage_JUNE_ID <- Idents(cerc.som.integrated)
+table(cerc.som.integrated$stage_JUNE_ID)
+
+crellen_df <- c(
+  "Smp_185560",
+  "Smp_245220",
+  "Smp_159290",
+  "Smp_132360",
+  "Smp_183860",
+  "Smp_314030",
+  "Smp_079560",
+  "Smp_204660",
+  "Smp_160720",
+  "Smp_119130",
+  "Smp_100600",
+  "Smp_318020",
+  "Smp_318040",
+  "Smp_318050",
+  "Smp_318070",
+  "Smp_318080",
+  "Smp_318090",
+  "Smp_318100",
+  "Smp_330280",
+  "Smp_335540",
+  "Smp_335300"
+)
+crellen_df <- gsub('\\_', '-', crellen_df) #replace dashes in geneid with underscores
+
+geneset <- crellen_df
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+
+# Keep all genes EXCEPT the ones in your list
+keep_genes <- setdiff(rownames(cerc.som.integrated), geneset)
+cerc.som.integrated <- DietSeurat(cerc.som.integrated, assays = "RNA")
+cerc.som.integrated <- subset(cerc.som.integrated, features = keep_genes)
+
+any(geneset %in% rownames(cerc.som.integrated))  # should return FALSE
+dim(cerc.som.integrated)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+
+#Extract expression matrix
+expr_matrix <- as.matrix(cerc.som.integrated[["RNA"]]$data)
+
+#Convert phylostratum to factor and make named vector
+phylostrata_vec <- factor(phylostrata$Stratum, 
+                          levels = sort(unique(phylostrata$Stratum)))
+names(phylostrata_vec) <- phylostrata$GeneID
+
+#Subset to common genes
+common_genes <- intersect(rownames(expr_matrix), names(phylostrata_vec))
+expr_matrix <- expr_matrix[common_genes, , drop = FALSE]
+phylostrata_vec <- phylostrata_vec[common_genes]
+names(phylostrata_vec) <- common_genes
+
+if(length(common_genes) == 0){
+  stop("No genes matched between Seurat and phylostrata table")
+}
+
+#Extract cluster names from Seurat object
+metadata_df <- data.frame(cerc.som.integrated@meta.data)
+rownames(metadata_df) <- colnames(expr_matrix)
+metadata_df <- metadata_df[colnames(expr_matrix), , drop = FALSE]
+
+#Create myTAI scPhyloExpressionSet
+phyex_set <- myTAI::ScPhyloExpressionSet_from_matrix(
+  expression_matrix = expr_matrix,
+  strata = phylostrata_vec,
+  metadata = metadata_df
+)
+phyex_set@selected_idents <- "stage_JUNE_ID"
+
+#Check the myTAI object was made correctly
+phyex_set
+str(phyex_set)
+
+plot1 <- myTAI::plot_signature(phyex_set)
+plot1+ theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))
+ggsave("myTAI_cerc_som/myTAI_plot_signature_cerc_som_minusCrellen_updated_postive.pdf")
+```
+
+
+```{r}
+cerc.som.integrated <- readRDS(file = "/Users/teresa.attenborough/r_projects/cerc.som.integrated_v10_final.rds")
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+cerc.som.integrated <- JoinLayers(cerc.som.integrated)
+
+cerc.som.integrated$stage_JUNE_ID <- Idents(cerc.som.integrated)
+table(cerc.som.integrated$stage_JUNE_ID)
+
+crellen_df <- c(
+  "Smp_200290",
+  "Smp_311920",
+  "Smp_305070",
+  "Smp_203510",
+  "Smp_044970",
+  "Smp_050280",
+  "Smp_197480",
+  "Smp_205690",
+  "Smp_096750",
+  "Smp_019060",
+  "Smp_182600",
+  "Smp_012230",
+  "Smp_204040",
+  "Smp_162850",
+  "Smp_139500",
+  "Smp_187950",
+  "Smp_190340",
+  "Smp_317190",
+  "Smp_317200",
+  "Smp_330290",
+  "Smp_330300",
+  "Smp_330310",
+  "Smp_206150",
+  "Smp_333150",
+  "Smp_182920",
+  "Smp_173610",
+  "Smp_203630",
+  "Smp_071830",
+  "Smp_170180",
+  "Smp_205610",
+  "Smp_198070",
+  "Smp_143870",
+  "Smp_182410",
+  "Smp_182930",
+  "Smp_184380",
+  "Smp_342230",
+  "Smp_182990",
+  "Smp_134030",
+  "Smp_185450",
+  "Smp_202490",
+  "Smp_198090",
+  "Smp_335210",
+  "Smp_333940",
+  "Smp_126400"
+)
+
+crellen_df <- gsub('\\_', '-', crellen_df) #replace dashes in geneid with underscores
+
+geneset <- crellen_df
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+
+# Keep all genes EXCEPT the ones in your list
+keep_genes <- setdiff(rownames(cerc.som.integrated), geneset)
+cerc.som.integrated <- DietSeurat(cerc.som.integrated, assays = "RNA")
+cerc.som.integrated <- subset(cerc.som.integrated, features = keep_genes)
+
+any(geneset %in% rownames(cerc.som.integrated))  # should return FALSE
+dim(cerc.som.integrated)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+
+#Extract expression matrix
+expr_matrix <- as.matrix(cerc.som.integrated[["RNA"]]$data)
+
+#Convert phylostratum to factor and make named vector
+phylostrata_vec <- factor(phylostrata$Stratum, 
+                          levels = sort(unique(phylostrata$Stratum)))
+names(phylostrata_vec) <- phylostrata$GeneID
+
+#Subset to common genes
+common_genes <- intersect(rownames(expr_matrix), names(phylostrata_vec))
+expr_matrix <- expr_matrix[common_genes, , drop = FALSE]
+phylostrata_vec <- phylostrata_vec[common_genes]
+names(phylostrata_vec) <- common_genes
+
+if(length(common_genes) == 0){
+  stop("No genes matched between Seurat and phylostrata table")
+}
+
+#Extract cluster names from Seurat object
+metadata_df <- data.frame(cerc.som.integrated@meta.data)
+rownames(metadata_df) <- colnames(expr_matrix)
+metadata_df <- metadata_df[colnames(expr_matrix), , drop = FALSE]
+
+#Create myTAI scPhyloExpressionSet
+phyex_set <- myTAI::ScPhyloExpressionSet_from_matrix(
+  expression_matrix = expr_matrix,
+  strata = phylostrata_vec,
+  metadata = metadata_df
+)
+phyex_set@selected_idents <- "stage_JUNE_ID"
+
+#Check the myTAI object was made correctly
+phyex_set
+str(phyex_set)
+
+plot1 <- myTAI::plot_signature(phyex_set)
+plot1+ theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))
+ggsave("myTAI_cerc_som/myTAI_plot_signature_cerc_som_minusCrellen_updatedpurifying.pdf")
+```
+
+The lengths are now larger than 13 and 39 because several old genes were split into multiple current gene models:
+
+Smp_119130 → 9 genes
+Smp_112090 → 5 genes
+Smp_141420 → 2 genes
+
+```{r}
+cerc.som.integrated <- readRDS(file = "/Users/teresa.attenborough/r_projects/cerc.som.integrated_v10_final.rds")
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+cerc.som.integrated <- JoinLayers(cerc.som.integrated)
+
+cerc.som.integrated$stage_JUNE_ID <- Idents(cerc.som.integrated)
+table(cerc.som.integrated$stage_JUNE_ID)
+
+directional_selection <- c(
+  "Smp_159920",
+  "Smp_140240",
+  "Smp_158820",
+  "Smp_130670",
+  "Smp_013600",
+  "Smp_171000",
+  "Smp_029370",
+  "Smp_153930",
+  "Smp_126500",
+  "Smp_143010",
+  "Smp_047640",
+  "Smp_092530",
+  "Smp_005390",
+  "Smp_145310",
+  "Smp_130040",
+  "Smp_089460",
+  "Smp_040790",
+  "Smp_153720",
+  "Smp_006590",
+  "Smp_156740",
+  "Smp_141380",
+  "Smp_168550",
+  "Smp_176240",
+  "Smp_136300",
+  "Smp_214230",
+  "Smp_155140",
+  "Smp_036090",
+  "Smp_153520",
+  "Smp_155990",
+  "Smp_075290",
+  "Smp_194950"
+)
+
+directional_selection <- gsub('\\_', '-', directional_selection) #replace dashes in geneid with underscores
+
+geneset <- directional_selection
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+
+# Keep all genes EXCEPT the ones in your list
+keep_genes <- setdiff(rownames(cerc.som.integrated), geneset)
+cerc.som.integrated <- DietSeurat(cerc.som.integrated, assays = "RNA")
+cerc.som.integrated <- subset(cerc.som.integrated, features = keep_genes)
+
+any(geneset %in% rownames(cerc.som.integrated))  # should return FALSE
+dim(cerc.som.integrated)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+
+#Extract expression matrix
+expr_matrix <- as.matrix(cerc.som.integrated[["RNA"]]$data)
+
+#Convert phylostratum to factor and make named vector
+phylostrata_vec <- factor(phylostrata$Stratum, 
+                          levels = sort(unique(phylostrata$Stratum)))
+names(phylostrata_vec) <- phylostrata$GeneID
+
+#Subset to common genes
+common_genes <- intersect(rownames(expr_matrix), names(phylostrata_vec))
+expr_matrix <- expr_matrix[common_genes, , drop = FALSE]
+phylostrata_vec <- phylostrata_vec[common_genes]
+names(phylostrata_vec) <- common_genes
+
+if(length(common_genes) == 0){
+  stop("No genes matched between Seurat and phylostrata table")
+}
+
+#Extract cluster names from Seurat object
+metadata_df <- data.frame(cerc.som.integrated@meta.data)
+rownames(metadata_df) <- colnames(expr_matrix)
+metadata_df <- metadata_df[colnames(expr_matrix), , drop = FALSE]
+
+#Create myTAI scPhyloExpressionSet
+phyex_set <- myTAI::ScPhyloExpressionSet_from_matrix(
+  expression_matrix = expr_matrix,
+  strata = phylostrata_vec,
+  metadata = metadata_df
+)
+phyex_set@selected_idents <- "stage_JUNE_ID"
+
+#Check the myTAI object was made correctly
+phyex_set
+str(phyex_set)
+
+plot1 <- myTAI::plot_signature(phyex_set)
+plot1+ theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))
+ggsave("myTAI_cerc_som/myTAI_plot_signature_cerc_som_minusCrellen_directional.pdf")
+```
+
+```{r}
+s2 <- read.csv("41598_2016_BFsrep20954_MOESM3_ESM.csv")
+
+sig <- s2 %>%
+  filter(MK_p_value < 0.05)
+
+table(sign(sig$MK_skew))
+
+directional_selection <- sig %>%
+  filter(MK_skew < 0) %>%
+  pull(ID)
+
+directional_selection
+
+
+directional_selection <- c(
+  "Smp_159920",
+  "Smp_140240",
+  "Smp_158820",
+  "Smp_130670",
+  "Smp_013600",
+  "Smp_171000",
+  "Smp_029370",
+  "Smp_153930",
+  "Smp_126500",
+  "Smp_143010",
+  "Smp_047640",
+  "Smp_092530",
+  "Smp_005390",
+  "Smp_145310",
+  "Smp_130040",
+  "Smp_089460",
+  "Smp_040790",
+  "Smp_153720",
+  "Smp_006590",
+  "Smp_156740",
+  "Smp_141380",
+  "Smp_168550",
+  "Smp_176240",
+  "Smp_136300",
+  "Smp_214230",
+  "Smp_155140",
+  "Smp_036090",
+  "Smp_153520",
+  "Smp_155990",
+  "Smp_075290",
+  "Smp_194950"
+)
+
+```
+
+```{r}
+allmygenes <- Features(cerc.som.integrated)
+
+directional_selection <- gsub('\\_', '-', directional_selection) #replace dashes in geneid with underscores
+
+geneset <- directional_selection
+
+intersect(directional_selection, allmygenes)
+```
+
+```{r}
+still_to_check <- c(
+  "Smp_159920",Smp_246770
+  "Smp_158820",Smp_344980
+  "Smp_130670",Smp_130660
+  "Smp_126500",Smp_315780
+  "Smp_130040",Smp_333890
+  "Smp_176240",Smp_346420
+  "Smp_214230",
+  "Smp_155140",Smp_337480
+  "Smp_036090",Smp_340700
+  "Smp_155990",Smp_306800
+  "Smp_194950"Smp_313830
+)
+```
+
+```{r}
+directional_selection_updated <- c(
+  "Smp_140240",
+  "Smp_013600",
+  "Smp_171000",
+  "Smp_029370",
+  "Smp_153930",
+  "Smp_047640",
+  "Smp_092530",
+  "Smp_005390",
+  "Smp_145310",
+  "Smp_089460",
+  "Smp_040790",
+  "Smp_153720",
+  "Smp_006590",
+  "Smp_156740",
+  "Smp_141380",
+  "Smp_168550",
+  "Smp_136300",
+  "Smp_153520",
+  "Smp_246770",
+  "Smp_344980",
+  "Smp_130660",
+  "Smp_315780",
+  "Smp_333890",
+  "Smp_346420",
+  "Smp_214230",
+  "Smp_337480",
+  "Smp_340700",
+  "Smp_306800",
+  "Smp_313830","Smp_143010",
+"Smp_176240"
+)
+```
+
+```{r}
+cerc.som.integrated <- readRDS(file = "/Users/teresa.attenborough/r_projects/cerc.som.integrated_v10_final.rds")
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+cerc.som.integrated <- JoinLayers(cerc.som.integrated)
+
+cerc.som.integrated$stage_JUNE_ID <- Idents(cerc.som.integrated)
+table(cerc.som.integrated$stage_JUNE_ID)
+
+directional_selection_updated <- c(
+  "Smp_140240",
+  "Smp_013600",
+  "Smp_171000",
+  "Smp_029370",
+  "Smp_153930",
+  "Smp_047640",
+  "Smp_092530",
+  "Smp_005390",
+  "Smp_145310",
+  "Smp_089460",
+  "Smp_040790",
+  "Smp_153720",
+  "Smp_006590",
+  "Smp_156740",
+  "Smp_141380",
+  "Smp_168550",
+  "Smp_136300",
+  "Smp_153520",
+  "Smp_246770",
+  "Smp_344980",
+  "Smp_130660",
+  "Smp_315780",
+  "Smp_333890",
+  "Smp_346420",
+  "Smp_214230",
+  "Smp_337480",
+  "Smp_340700",
+  "Smp_306800",
+  "Smp_313830","Smp_143010",
+"Smp_176240"
+)
+
+directional_selection_updated <- gsub('\\_', '-', directional_selection_updated) #replace dashes in geneid with underscores
+
+geneset <- directional_selection_updated
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+
+# Keep all genes EXCEPT the ones in your list
+keep_genes <- setdiff(rownames(cerc.som.integrated), geneset)
+cerc.som.integrated <- DietSeurat(cerc.som.integrated, assays = "RNA")
+cerc.som.integrated <- subset(cerc.som.integrated, features = keep_genes)
+
+any(geneset %in% rownames(cerc.som.integrated))  # should return FALSE
+dim(cerc.som.integrated)
+
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+
+DefaultAssay(cerc.som.integrated) <- "RNA"
+
+#Extract expression matrix
+expr_matrix <- as.matrix(cerc.som.integrated[["RNA"]]$data)
+
+#Convert phylostratum to factor and make named vector
+phylostrata_vec <- factor(phylostrata$Stratum, 
+                          levels = sort(unique(phylostrata$Stratum)))
+names(phylostrata_vec) <- phylostrata$GeneID
+
+#Subset to common genes
+common_genes <- intersect(rownames(expr_matrix), names(phylostrata_vec))
+expr_matrix <- expr_matrix[common_genes, , drop = FALSE]
+phylostrata_vec <- phylostrata_vec[common_genes]
+names(phylostrata_vec) <- common_genes
+
+if(length(common_genes) == 0){
+  stop("No genes matched between Seurat and phylostrata table")
+}
+
+#Extract cluster names from Seurat object
+metadata_df <- data.frame(cerc.som.integrated@meta.data)
+rownames(metadata_df) <- colnames(expr_matrix)
+metadata_df <- metadata_df[colnames(expr_matrix), , drop = FALSE]
+
+#Create myTAI scPhyloExpressionSet
+phyex_set <- myTAI::ScPhyloExpressionSet_from_matrix(
+  expression_matrix = expr_matrix,
+  strata = phylostrata_vec,
+  metadata = metadata_df
+)
+phyex_set@selected_idents <- "stage_JUNE_ID"
+
+#Check the myTAI object was made correctly
+phyex_set
+str(phyex_set)
+
+plot1 <- myTAI::plot_signature(phyex_set)
+plot1+ theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1))
+ggsave("myTAI_cerc_som/myTAI_plot_signature_cerc_som_minusCrellen_directional_updated.pdf")
+```

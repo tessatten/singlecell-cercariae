@@ -1,0 +1,151 @@
+---
+title: "new_tai_modelling_check"
+author: "T Attenborough"
+date: "2026-12-07"
+output: html_document
+---
+
+Cercariae exhibit higher transcriptome age index (TAI) values than the other developmental stages. Because cercariae also tend to have lower sequencing depth, it is important to determine whether technical differences in UMI capture could explain some or all of the observed increase in TAI.
+
+The objective of this analysis is therefore to estimate the maximum amount of the observed TAI difference that can plausibly be attributed to sequencing depth differences.
+
+```{r}
+library(myTAI)
+library(Seurat) #Seurat v5
+library(tidyverse)
+library(patchwork)
+library(smplot2)
+```
+
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+
+```{r}
+miracidia_tai <- read.csv("tai_with_metadata_miracidia.csv", stringsAsFactors = FALSE, header = TRUE)
+cerc_som_tai <- read.csv("tai_with_metadata_cerc_som.csv", stringsAsFactors = TRUE, header = TRUE)
+adult_tai <- read.csv("tai_with_metadata_adults.csv", stringsAsFactors = TRUE, header = TRUE)
+```
+
+```{r}
+tai_df <- rbind(miracidia_tai, cerc_som_tai, adult_tai)
+
+tai_df$TAI <- tai_df$myTAI
+
+```
+
+Calculate mean and median log UMI depth by stage
+We work in log space because sequencing depth effects are generally expected to scale multiplicatively rather than linearly.
+
+```{r}
+depth_summary <- tai_df %>%
+  mutate(log_UMI = log10(nCount_RNA)) %>%
+  group_by(stage) %>%
+  summarise(
+    mean_log_UMI = mean(log_UMI),
+    median_log_UMI = median(log_UMI),
+    .groups = "drop"
+  )
+depth_summary
+```
+
+Calculate the cercarial depth deficit
+We compare cercariae with the mean of all other stages.
+
+```{r}
+cerc_depth <- depth_summary %>%
+  filter(stage == "cercariae") %>%
+  pull(mean_log_UMI)
+
+adult_depth <- depth_summary %>%
+  filter(stage == "adults") %>%
+  pull(mean_log_UMI)
+
+other_depth <- depth_summary %>%
+  filter(stage != "cercariae") %>%
+  summarise(mean_depth = mean(mean_log_UMI)) %>%
+  pull(mean_depth)
+
+depth_gap <- other_depth - cerc_depth
+
+depth_gap
+
+worstdepth_gap <- adult_depth - cerc_depth
+
+worstdepth_gap
+```
+
+Model TAI against detection rate within stage
+```{r}
+# within cercariae only, and within somules only, separately
+fit_cerc <- lm(TAI ~ nFeature_RNA, data = subset(tai_df, stage == "cercariae"))
+fit_som  <- lm(TAI ~ nFeature_RNA, data = subset(tai_df, stage == "somules"))
+
+summary(fit_cerc)
+summary(fit_som)
+```
+
+
+Find the lowest stage median UMI
+```{r}
+library(dplyr)
+
+# 1. Get per-cell library size and stage, from your metadata
+lib_df <- tai_df %>% select(cell_id, stage, nCount_RNA)
+
+# 2. Median library size per stage
+stage_medians <- lib_df %>%
+  group_by(stage) %>%
+  summarise(median_counts = median(nCount_RNA))
+
+print(stage_medians)
+
+# 3. Target depth = the lowest of those medians
+target_depth <- min(stage_medians$median_counts)
+target_depth
+```
+
+```{r}
+covariates <- c("nCount_RNA", "nFeature_RNA", "percent.mt", "sex", "sorting", "sample")
+
+audit <- lapply(covariates, function(v) {
+  if (is.numeric(tai_df[[v]])) {
+    r <- cor(tai_df[[v]], tai_df$TAI, method = "spearman", use = "complete.obs")
+    aov_stage <- summary(aov(reformulate("stage", v), data = tai_df))[[1]]$`Pr(>F)`[1]
+    data.frame(covariate = v, type = "numeric", cor_with_TAI = r, stage_predicts_covariate_p = aov_stage)
+  } else {
+    aov_tai <- summary(aov(TAI ~ get(v), data = tai_df))[[1]]$`Pr(>F)`[1]
+    aov_stage <- chisq.test(table(tai_df$stage, tai_df[[v]]))$p.value
+    data.frame(covariate = v, type = "categorical", covariate_predicts_TAI_p = aov_tai, stage_associated_with_covariate_p = aov_stage)
+  }
+})
+
+do.call(bind_rows, audit)
+```
+
+
+```{r}
+within_slopes <- tai_df %>%
+  group_by(stage) %>%
+  summarise(slope = coef(lm(TAI ~ nFeature_RNA))[2], .groups = "drop")
+
+between_slope <- coef(lm(TAI ~ nFeature_RNA, data = tai_df %>%
+                            group_by(stage) %>% summarise(TAI = mean(TAI), nFeature_RNA = mean(nFeature_RNA))))[2]
+
+within_slopes
+between_slope
+```
+
+
+```{r}
+library(lme4)
+
+fit <- lmer(TAI ~ stage + nCount_RNA + percent.mt + nFeature_RNA + (1 | sample), data = tai_df)
+summary(fit)
+
+# variance components
+as.data.frame(VarCorr(fit))
+```
+

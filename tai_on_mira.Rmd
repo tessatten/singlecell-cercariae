@@ -1,0 +1,580 @@
+---
+title: "clean_tai_miras"
+output: html_document
+date: "2026-03-02"
+---
+
+```{r}
+library(myTAI)
+library(Seurat) #Seurat v5
+library(tidyverse)
+library(patchwork)
+```
+
+```{r}
+st=format(Sys.time(), "%Y-%m-%d") 
+st
+```
+
+## Load the analysed R object with annotated clusters
+
+Load the mira data
+```{r}
+miracidia <- readRDS(file = "run1.combined.v10_integrated_55.rds")
+```
+
+Add the cluster names
+```{r}
+DefaultAssay(miracidia) <- "integrated"
+miracidia <- RenameIdents(object = miracidia, 
+                               "0" = "Muscle 1",
+                               "1" = "Stem C",
+                               "2" = "Stem D",
+                               "3" = "Stem F",
+                               "4" = "Stem A",
+                               "5" = "Stem B",
+                               "6" = "Neuron 1",
+                               "7" = "Muscle 2",
+                               "8" = "Neuron 4",
+                               "9" = "Parenchyma 1",
+                               "10" = "Stem E",
+                               "11" = "Parenchyma 2",
+                               "12" = "Protonephridia",
+                               "13" = "Tegument",
+                               "14" = "Neuron 2",
+                               "15" = "Neuron 5",
+                               "16" = "Stem G",
+                               "17" = "Ciliary plate", 
+                              "18" = "Neuron 3")
+
+
+miracidia[["merged_ID"]] <- Idents(object = miracidia)
+miracidia[["may.ident"]] <- Idents(object = miracidia)
+```
+
+```{r}
+miracidia = UpdateSeuratObject(object = miracidia)
+```
+
+Load the gene ages from genERA
+```{r}
+phylostrata<-read.table("6183_gene_ages.tsv",sep = "\t")
+```
+
+```{r}
+#Swap "_" for "-" in gene names to match Seurat object
+phylostrata$V1 <- gsub("_","-",phylostrata$V1)
+colnames(phylostrata) <- c("GeneID","name_PS","Stratum","score")
+phylostrata <- na.omit(phylostrata)
+```
+
+## myTAI_miracidiaules
+
+```{r}
+DefaultAssay(miracidia) <- "RNA"
+
+#Extract expression matrix
+expr_matrix <- as.matrix(miracidia[["RNA"]]$data)
+
+#Convert phylostratum to factor and make named vector
+phylostrata_vec <- factor(phylostrata$Stratum, 
+                          levels = sort(unique(phylostrata$Stratum)))
+names(phylostrata_vec) <- phylostrata$GeneID
+
+#Subset to common genes
+common_genes <- intersect(rownames(expr_matrix), names(phylostrata_vec))
+expr_matrix <- expr_matrix[common_genes, , drop = FALSE]
+phylostrata_vec <- phylostrata_vec[common_genes]
+names(phylostrata_vec) <- common_genes
+
+if(length(common_genes) == 0){
+  stop("No genes matched between Seurat and phylostrata table")
+}
+
+#Extract cluster names from Seurat object
+metadata_df <- data.frame(miracidia@meta.data)
+rownames(metadata_df) <- colnames(expr_matrix)
+metadata_df <- metadata_df[colnames(expr_matrix), , drop = FALSE]
+
+#Create myTAI scPhyloExpressionSet
+phyex_set <- myTAI::ScPhyloExpressionSet_from_matrix(
+  expression_matrix = expr_matrix,
+  strata = phylostrata_vec,
+  metadata = metadata_df
+)
+phyex_set@selected_idents <- "merged_ID"
+
+#Check the myTAI object was made correctly
+phyex_set
+str(phyex_set)
+```
+
+
+```{r}
+plot1 <- myTAI::plot_signature(phyex_set)
+plot1
+ggsave("myTAI_miracidia/myTAI_plot_signature_mira.pdf")
+```
+
+```{r}
+#Plot signature
+#pdf("mira_TAI.pdf")
+myTAI::plot_signature(phyex_set)
+#dev.off()
+```
+
+```{r}
+myTAI <- phyex_set@TXI_sample
+
+myTAI <- as.data.frame(myTAI)
+myTAI$cell_id <- rownames(myTAI)
+
+seurat_meta <- miracidia@meta.data
+seurat_meta$cell_id <- rownames(seurat_meta)
+
+merged_df <- merge(myTAI, seurat_meta, by = "cell_id")
+
+myTAI$stage <- "miracidia"
+myTAI$JUNE_ID <- seurat_meta$merged_ID
+myTAI$stage_JUNE_ID <- paste(myTAI$stage, seurat_meta$merged_ID, sep=" ")
+myTAI$sex <- "mixed"
+myTAI$sorting <- seurat_meta$type
+myTAI$sample <- seurat_meta$plex
+myTAI$nCount_RNA <- seurat_meta$nCount_RNA
+myTAI$nFeature_RNA <- seurat_meta$nFeature_RNA
+myTAI$percent.mt <- seurat_meta$percent.mt
+
+
+write.csv(myTAI, "tai_with_metadata_miracidia.csv", row.names = FALSE)
+
+allgenes <- rownames(x = miracidia)
+
+head(allgenes)
+
+allgenes <- data.frame(allgenes)
+allgenes$allgenes <- gsub('\\-', '_', allgenes$allgenes) #replace dashes with underscores
+write.table(x=allgenes, file="miracidia_geneuniverse.csv", col.names=FALSE, row.names=FALSE)
+```
+
+```{r}
+plot1 <- myTAI::plot_signature(phyex_set)
+plot1
+ggsave("myTAI_miracidia/myTAI_plot_signature_mira.pdf")
+```
+
+
+```{r}
+plot1 <- myTAI::plot_signature(phyex_set, show_reps = FALSE)
+plot1
+ggsave("myTAI_miracidia/myTAI_plot_signature_noIndividCells_mira.pdf")
+```
+
+```{r}
+p1 <- myTAI::plot_contribution(
+  phyex_set)
+
+p1
+ggsave("myTAI_miracidia/myTAI_plot_contribution_mira.pdf")
+```
+
+
+
+
+```{r}
+top_var_genes <- myTAI::genes_top_variance(phyex_set, top_p = 0.9995)
+p1 <- myTAI::plot_mean_var(phyex_set)
+p2 <- myTAI::plot_mean_var(phyex_set, 
+                     highlight_genes = top_var_genes)
+
+p1 + p2 + plot_annotation(title = "Mean-variance: simple vs. highlighted top variance genes")
+ggsave("myTAI_miracidia/myTAI_plot_mira_Mean-variance-highlighted.pdf")
+
+```
+
+```{r}
+myTAI::plot_distribution_strata(phyex_set@strata)
+ggsave("myTAI_miracidia/myTAI_miracidia_gene_strata.pdf")
+
+```
+
+
+```{r}
+myTAI::plot_gene_profiles(phyex_set, max_genes = 1000, 
+                          colour_by = "strata", facet_by_strata = TRUE, show_set_mean = TRUE,
+                          show_labels = FALSE)
+ggsave("myTAI_miracidia/myTAI_miracidia_gene_strata_1000genes_andmean.pdf", width = 60, height = 30, units = c('cm'))
+
+```
+
+```{r}
+# Gene heatmap showing individual cells (subsampled)
+myTAI::plot_gene_heatmap(phyex_set, show_reps = TRUE, max_cells_per_type = 10, top_p = 0.05, cluster_rows=TRUE)
+ggsave("myTAI_miracidia/myTAI_miracidia_gene_heatmap_10cellsperclust_top0-05genes.pdf", width = 80, height = 30, units = c('cm'))
+
+```
+
+```{r}
+# Gene heatmap showing individual cells (subsampled)
+myTAI::plot_gene_heatmap(phyex_set, show_reps = TRUE, max_cells_per_type = 5, top_p = 0.05, cluster_rows=TRUE)
+ggsave("myTAI_miracidia/myTAI_miracidia_gene_heatmap_5cellsperclust_top0-05genes.pdf", width = 60, height = 30, units = c('cm'))
+
+```
+
+```{r}
+myTAI::stat_flatline_test(phyex_set, plot_result = TRUE)
+ggsave("myTAI_miracidia/myTAI_miracidia_gene_stat_flatline_test.pdf", width = 60, height = 30, units = c('cm'))
+
+```
+
+
+```{r}
+# side by side: manual coloring vs strata coloring
+p1 <- myTAI::plot_gene_profiles(phyex_set, max_genes = 10, colour_by = "manual")
+p2 <- myTAI::plot_gene_profiles(phyex_set, max_genes = 10, colour_by = "strata")
+
+p1 + p2 + plot_annotation(title = "Gene profiles: manual vs. strata coloring")
+
+p1
+ggsave("myTAI_miracidia/myTAI_miracidia_gene_top10genes.pdf")
+```
+
+```{r}
+# Select top 1% most variable genes
+high_var_genes_99 <- genes_top_variance(phyex_set, top_p = 0.99)
+high_var_genes_95 <- genes_top_variance(phyex_set, top_p = 0.95)
+high_var_genes_90 <- genes_top_variance(phyex_set, top_p = 0.90)
+high_var_genes_80 <- genes_top_variance(phyex_set, top_p = 0.80)
+
+filtered_set_99 <- remove_genes(phyex_set, high_var_genes_99, 
+                            new_name = "Filtered Dataset")
+filtered_set_95 <- remove_genes(phyex_set, high_var_genes_95, 
+                            new_name = "Filtered Dataset")
+filtered_set_90 <- remove_genes(phyex_set, high_var_genes_90, 
+                            new_name = "Filtered Dataset")
+filtered_set_80 <- remove_genes(phyex_set, high_var_genes_80, 
+                            new_name = "Filtered Dataset")
+
+
+plot1 <- myTAI::plot_signature(phyex_set, colour = 'cornflowerblue')
+plot2 <- myTAI::plot_signature(filtered_set_99, colour = 'darkorange1')
+plot3 <- myTAI::plot_signature(filtered_set_95, colour = 'darkolivegreen4')
+plot4 <- myTAI::plot_signature(filtered_set_90, colour = 'darkorchid')
+plot5 <- myTAI::plot_signature(filtered_set_80, colour = 'deeppink2') 
+
+plot6 <- plot1 + plot2 /
+  plot3 + plot4 /
+  plot5
+plot6
+ggsave("myTAI_miracidia/permutations/myTAI_plot_signature_mira_top_perc_var_remove.pdf", width = 50, height = 25, units = c('cm'))
+
+identity <- phyex_set@metadata[[phyex_set@selected_idents]]
+TXI_1 <- phyex_set@TXI_sample   # numeric vector
+TXI_99 <- filtered_set_99@TXI_sample   # numeric vector
+TXI_95 <- filtered_set_95@TXI_sample   # numeric vector
+TXI_90 <- filtered_set_90@TXI_sample   # numeric vector
+TXI_80 <- filtered_set_80@TXI_sample   # numeric vector
+
+df <- data.frame(identity = identity, TXI_1 = TXI_1, TXI_99 = TXI_99 , TXI_95 = TXI_95 , TXI_90 = TXI_90 , TXI_80 = TXI_80)
+
+# Reshape data from wide to long format
+df_long <- df %>%
+  pivot_longer(
+    cols = starts_with("TXI_"),
+    names_to = "quantile",
+    values_to = "TXI"
+  )
+
+df_long %>%
+  mutate(quantile = factor(quantile, levels=c("TXI_1", "TXI_99", "TXI_95", "TXI_90", "TXI_80"))) %>%
+  ggplot(aes(fill=quantile, y=TXI, x=identity)) + 
+    geom_boxplot(position="dodge", alpha=0.5) +
+    xlab("") +
+    ylab("TAI") +theme_bw()+ scale_fill_manual(values = c("cornflowerblue", "darkorange1", "darkolivegreen4", "darkorchid", "deeppink2"))
+ggsave("myTAI_miracidia/permutations/myTAI_plot_signature_mira_top_perc_var_remove_summary.pdf", width = 60, height = 20, units = c('cm'))
+
+```
+
+```{r}
+# Select top 1% most variable genes
+high_var_genes_99 <- genes_top_variance(phyex_set, top_k = 100)
+high_var_genes_95 <- genes_top_variance(phyex_set, top_k = 500)
+high_var_genes_90 <- genes_top_variance(phyex_set, top_k = 1000)
+high_var_genes_80 <- genes_top_variance(phyex_set, top_k = 2000)
+
+filtered_set_99 <- remove_genes(phyex_set, high_var_genes_99, 
+                            new_name = "Filtered Dataset")
+filtered_set_95 <- remove_genes(phyex_set, high_var_genes_95, 
+                            new_name = "Filtered Dataset")
+filtered_set_90 <- remove_genes(phyex_set, high_var_genes_90, 
+                            new_name = "Filtered Dataset")
+filtered_set_80 <- remove_genes(phyex_set, high_var_genes_80, 
+                            new_name = "Filtered Dataset")
+
+
+plot1 <- myTAI::plot_signature(phyex_set, colour = 'cornflowerblue')
+plot2 <- myTAI::plot_signature(filtered_set_99, colour = 'darkorange1')
+plot3 <- myTAI::plot_signature(filtered_set_95, colour = 'darkolivegreen4')
+plot4 <- myTAI::plot_signature(filtered_set_90, colour = 'darkorchid')
+plot5 <- myTAI::plot_signature(filtered_set_80, colour = 'deeppink2') 
+
+plot6 <- plot1 + plot2 /
+  plot3 + plot4 /
+  plot5
+plot6
+ggsave("myTAI_miracidia/permutations/myTAI_plot_signature_mira_top_k_var_remove.pdf", width = 50, height = 25, units = c('cm'))
+
+identity <- phyex_set@metadata[[phyex_set@selected_idents]]
+TXI_1 <- phyex_set@TXI_sample   # numeric vector
+TXI_99 <- filtered_set_99@TXI_sample   # numeric vector
+TXI_95 <- filtered_set_95@TXI_sample   # numeric vector
+TXI_90 <- filtered_set_90@TXI_sample   # numeric vector
+TXI_80 <- filtered_set_80@TXI_sample   # numeric vector
+
+df <- data.frame(identity = identity, TXI_all = TXI_1, TXI_100 = TXI_99 , TXI_500 = TXI_95 , TXI_1000 = TXI_90 , TXI_2000 = TXI_80)
+
+# Reshape data from wide to long format
+df_long <- df %>%
+  pivot_longer(
+    cols = starts_with("TXI_"),
+    names_to = "quantile",
+    values_to = "TXI"
+  )
+
+df_long %>%
+  mutate(quantile = factor(quantile, levels=c("TXI_all", "TXI_100", "TXI_500", "TXI_1000", "TXI_2000"))) %>%
+  ggplot(aes(fill=quantile, y=TXI, x=identity)) + 
+    geom_boxplot(position="dodge", alpha=0.5) +
+    xlab("") +
+    ylab("TAI") +theme_bw()+ scale_fill_manual(values = c("cornflowerblue", "darkorange1", "darkolivegreen4", "darkorchid", "deeppink2"))
+ggsave("myTAI_miracidia/permutations/myTAI_plot_signature_mira_top_k_var_remove_summary.pdf", width = 60, height = 20, units = c('cm'))
+
+```
+
+```{r}
+# Select top 1% most variable genes
+high_var_genes_99 <- genes_top_mean(phyex_set, top_p = 0.99)
+high_var_genes_95 <- genes_top_mean(phyex_set, top_p = 0.95)
+high_var_genes_90 <- genes_top_mean(phyex_set, top_p = 0.90)
+high_var_genes_80 <- genes_top_mean(phyex_set, top_p = 0.80)
+
+filtered_set_99 <- remove_genes(phyex_set, high_var_genes_99, 
+                            new_name = "Filtered Dataset")
+filtered_set_95 <- remove_genes(phyex_set, high_var_genes_95, 
+                            new_name = "Filtered Dataset")
+filtered_set_90 <- remove_genes(phyex_set, high_var_genes_90, 
+                            new_name = "Filtered Dataset")
+filtered_set_80 <- remove_genes(phyex_set, high_var_genes_80, 
+                            new_name = "Filtered Dataset")
+
+
+plot1 <- myTAI::plot_signature(phyex_set, colour = 'cornflowerblue')
+plot2 <- myTAI::plot_signature(filtered_set_99, colour = 'darkorange1')
+plot3 <- myTAI::plot_signature(filtered_set_95, colour = 'darkolivegreen4')
+plot4 <- myTAI::plot_signature(filtered_set_90, colour = 'darkorchid')
+plot5 <- myTAI::plot_signature(filtered_set_80, colour = 'deeppink2') 
+
+plot6 <- plot1 + plot2 /
+  plot3 + plot4 /
+  plot5
+plot6
+ggsave("myTAI_miracidia/permutations/myTAI_plot_signature_mira_top_perc_mean_remove.pdf", width = 50, height = 25, units = c('cm'))
+
+identity <- phyex_set@metadata[[phyex_set@selected_idents]]
+TXI_1 <- phyex_set@TXI_sample   # numeric vector
+TXI_99 <- filtered_set_99@TXI_sample   # numeric vector
+TXI_95 <- filtered_set_95@TXI_sample   # numeric vector
+TXI_90 <- filtered_set_90@TXI_sample   # numeric vector
+TXI_80 <- filtered_set_80@TXI_sample   # numeric vector
+
+df <- data.frame(identity = identity, TXI_1 = TXI_1, TXI_99 = TXI_99 , TXI_95 = TXI_95 , TXI_90 = TXI_90 , TXI_80 = TXI_80)
+
+# Reshape data from wide to long format
+df_long <- df %>%
+  pivot_longer(
+    cols = starts_with("TXI_"),
+    names_to = "quantile",
+    values_to = "TXI"
+  )
+
+df_long %>%
+  mutate(quantile = factor(quantile, levels=c("TXI_1", "TXI_99", "TXI_95", "TXI_90", "TXI_80"))) %>%
+  ggplot(aes(fill=quantile, y=TXI, x=identity)) + 
+    geom_boxplot(position="dodge", alpha=0.5) +
+    xlab("") +
+    ylab("TAI") +theme_bw()+ scale_fill_manual(values = c("cornflowerblue", "darkorange1", "darkolivegreen4", "darkorchid", "deeppink2"))
+ggsave("myTAI_miracidia/permutations/myTAI_plot_signature_mira_top_perc_mean_remove_summary.pdf", width = 60, height = 20, units = c('cm'))
+
+```
+
+
+```{r}
+# Select top 1% most variable genes
+high_var_genes_99 <- genes_top_mean(phyex_set, top_k = 100)
+high_var_genes_95 <- genes_top_mean(phyex_set, top_k = 500)
+high_var_genes_90 <- genes_top_mean(phyex_set, top_k = 1000)
+high_var_genes_80 <- genes_top_mean(phyex_set, top_k = 2000)
+
+filtered_set_99 <- remove_genes(phyex_set, high_var_genes_99, 
+                            new_name = "Filtered Dataset")
+filtered_set_95 <- remove_genes(phyex_set, high_var_genes_95, 
+                            new_name = "Filtered Dataset")
+filtered_set_90 <- remove_genes(phyex_set, high_var_genes_90, 
+                            new_name = "Filtered Dataset")
+filtered_set_80 <- remove_genes(phyex_set, high_var_genes_80, 
+                            new_name = "Filtered Dataset")
+
+
+plot1 <- myTAI::plot_signature(phyex_set, colour = 'cornflowerblue')
+plot2 <- myTAI::plot_signature(filtered_set_99, colour = 'darkorange1')
+plot3 <- myTAI::plot_signature(filtered_set_95, colour = 'darkolivegreen4')
+plot4 <- myTAI::plot_signature(filtered_set_90, colour = 'darkorchid')
+plot5 <- myTAI::plot_signature(filtered_set_80, colour = 'deeppink2') 
+
+plot6 <- plot1 + plot2 /
+  plot3 + plot4 /
+  plot5
+plot6
+ggsave("myTAI_miracidia/permutations/myTAI_plot_signature_mira_top_k_mean_remove.pdf", width = 50, height = 25, units = c('cm'))
+
+identity <- phyex_set@metadata[[phyex_set@selected_idents]]
+TXI_1 <- phyex_set@TXI_sample   # numeric vector
+TXI_99 <- filtered_set_99@TXI_sample   # numeric vector
+TXI_95 <- filtered_set_95@TXI_sample   # numeric vector
+TXI_90 <- filtered_set_90@TXI_sample   # numeric vector
+TXI_80 <- filtered_set_80@TXI_sample   # numeric vector
+
+df <- data.frame(identity = identity, TXI_all = TXI_1, TXI_100 = TXI_99 , TXI_500 = TXI_95 , TXI_1000 = TXI_90 , TXI_2000 = TXI_80)
+
+# Reshape data from wide to long format
+df_long <- df %>%
+  pivot_longer(
+    cols = starts_with("TXI_"),
+    names_to = "quantile",
+    values_to = "TXI"
+  )
+
+df_long %>%
+  mutate(quantile = factor(quantile, levels=c("TXI_all", "TXI_100", "TXI_500", "TXI_1000", "TXI_2000"))) %>%
+  ggplot(aes(fill=quantile, y=TXI, x=identity)) + 
+    geom_boxplot(position="dodge", alpha=0.5) +
+    xlab("") +
+    ylab("TAI") +theme_bw()+ scale_fill_manual(values = c("cornflowerblue", "darkorange1", "darkolivegreen4", "darkorchid", "deeppink2"))
+ggsave("myTAI_miracidia/permutations/myTAI_plot_signature_mira_top_k_mean_remove_summary.pdf", width = 60, height = 20, units = c('cm'))
+
+```
+
+```{r}
+# Select top 1% most variable genes
+high_var_genes_99 <- genes_top_variance(phyex_set, top_p = 0.99)
+high_var_genes_95 <- genes_top_variance(phyex_set, top_p = 0.95)
+high_var_genes_90 <- genes_top_variance(phyex_set, top_p = 0.90)
+high_var_genes_80 <- genes_top_variance(phyex_set, top_p = 0.80)
+
+filtered_set_99 <- select_genes(phyex_set, high_var_genes_99)
+filtered_set_95 <- select_genes(phyex_set, high_var_genes_95)
+filtered_set_90 <- select_genes(phyex_set, high_var_genes_90)
+filtered_set_80 <- select_genes(phyex_set, high_var_genes_80)
+
+
+plot1 <- myTAI::plot_signature(phyex_set, colour = 'cornflowerblue')
+plot2 <- myTAI::plot_signature(filtered_set_99, colour = 'darkorange1')
+plot3 <- myTAI::plot_signature(filtered_set_95, colour = 'darkolivegreen4')
+plot4 <- myTAI::plot_signature(filtered_set_90, colour = 'darkorchid')
+plot5 <- myTAI::plot_signature(filtered_set_80, colour = 'deeppink2') 
+
+plot6 <- plot1 + plot2 /
+  plot3 + plot4 /
+  plot5
+plot6
+ggsave("myTAI_miracidia/permutations/myTAI_plot_signature_mira_top_perc_var_keep.pdf", width = 50, height = 25, units = c('cm'))
+
+identity <- phyex_set@metadata[[phyex_set@selected_idents]]
+TXI_1 <- phyex_set@TXI_sample   # numeric vector
+TXI_99 <- filtered_set_99@TXI_sample   # numeric vector
+TXI_95 <- filtered_set_95@TXI_sample   # numeric vector
+TXI_90 <- filtered_set_90@TXI_sample   # numeric vector
+TXI_80 <- filtered_set_80@TXI_sample   # numeric vector
+
+df <- data.frame(identity = identity, TXI_1 = TXI_1, TXI_99 = TXI_99 , TXI_95 = TXI_95 , TXI_90 = TXI_90 , TXI_80 = TXI_80)
+
+# Reshape data from wide to long format
+df_long <- df %>%
+  pivot_longer(
+    cols = starts_with("TXI_"),
+    names_to = "quantile",
+    values_to = "TXI"
+  )
+
+df_long %>%
+  mutate(quantile = factor(quantile, levels=c("TXI_80","TXI_90", "TXI_95", "TXI_99", "TXI_1"))) %>%
+  ggplot(aes(fill=quantile, y=TXI, x=identity)) + 
+    geom_boxplot(position="dodge", alpha=0.5) +
+    xlab("") +
+    ylab("TAI") +theme_bw()+ scale_fill_manual(values = c("cornflowerblue", "darkorange1", "darkolivegreen4", "darkorchid", "deeppink2"))
+ggsave("myTAI_miracidia/permutations/myTAI_plot_signature_mira_top_perc_var_keep_summary.pdf", width = 60, height = 20, units = c('cm'))
+
+```
+
+```{r}
+# Select top 1% most variable genes
+high_var_genes_99 <- genes_top_mean(phyex_set, top_p = 0.99)
+high_var_genes_95 <- genes_top_mean(phyex_set, top_p = 0.95)
+high_var_genes_90 <- genes_top_mean(phyex_set, top_p = 0.90)
+high_var_genes_80 <- genes_top_mean(phyex_set, top_p = 0.80)
+
+filtered_set_99 <- select_genes(phyex_set, high_var_genes_99)
+filtered_set_95 <- select_genes(phyex_set, high_var_genes_95)
+filtered_set_90 <- select_genes(phyex_set, high_var_genes_90)
+filtered_set_80 <- select_genes(phyex_set, high_var_genes_80)
+
+
+plot1 <- myTAI::plot_signature(phyex_set, colour = 'cornflowerblue')
+plot2 <- myTAI::plot_signature(filtered_set_99, colour = 'darkorange1')
+plot3 <- myTAI::plot_signature(filtered_set_95, colour = 'darkolivegreen4')
+plot4 <- myTAI::plot_signature(filtered_set_90, colour = 'darkorchid')
+plot5 <- myTAI::plot_signature(filtered_set_80, colour = 'deeppink2') 
+
+plot6 <- plot1 + plot2 /
+  plot3 + plot4 /
+  plot5
+plot6
+ggsave("myTAI_miracidia/permutations/myTAI_plot_signature_mira_top_perc_mean_keep.pdf", width = 50, height = 25, units = c('cm'))
+
+identity <- phyex_set@metadata[[phyex_set@selected_idents]]
+TXI_1 <- phyex_set@TXI_sample   # numeric vector
+TXI_99 <- filtered_set_99@TXI_sample   # numeric vector
+TXI_95 <- filtered_set_95@TXI_sample   # numeric vector
+TXI_90 <- filtered_set_90@TXI_sample   # numeric vector
+TXI_80 <- filtered_set_80@TXI_sample   # numeric vector
+
+df <- data.frame(identity = identity, TXI_1 = TXI_1, TXI_99 = TXI_99 , TXI_95 = TXI_95 , TXI_90 = TXI_90 , TXI_80 = TXI_80)
+
+# Reshape data from wide to long format
+df_long <- df %>%
+  pivot_longer(
+    cols = starts_with("TXI_"),
+    names_to = "quantile",
+    values_to = "TXI"
+  )
+
+df_long %>%
+  mutate(quantile = factor(quantile, levels=c("TXI_80","TXI_90", "TXI_95", "TXI_99", "TXI_1"))) %>%
+  ggplot(aes(fill=quantile, y=TXI, x=identity)) + 
+    geom_boxplot(position="dodge", alpha=0.5) +
+    xlab("") +
+    ylab("TAI") +theme_bw()+ scale_fill_manual(values = c("cornflowerblue", "darkorange1", "darkolivegreen4", "darkorchid", "deeppink2"))
+ggsave("myTAI_miracidia/permutations/myTAI_plot_signature_mira_top_perc_mean_keep_summary.pdf", width = 60, height = 20, units = c('cm'))
+
+```
+
+
+
+
+```{r}
+plot1 <- myTAI::plot_signature(phyex_set,, 
+                     primary_identity = "merged_ID", 
+                     secondary_identity = "sex",
+                     facet_by_secondary = TRUE)
+```
+
+
